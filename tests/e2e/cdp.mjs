@@ -3,6 +3,7 @@
 //
 //   node tests/e2e/cdp.mjs eval "<js expression>"     evaluate in the app window (awaits promises), print JSON
 //   node tests/e2e/cdp.mjs nav <Page>                  click a title-bar page button ("Server", "Energy", ...)
+//   node tests/e2e/cdp.mjs click <text>                click the first visible button or label starting with text
 //   node tests/e2e/cdp.mjs shot <file.png> [target]    screenshot the app window, or the Basalt page view ("basalt")
 import { writeFileSync } from 'node:fs'
 
@@ -35,10 +36,18 @@ async function session(url) {
       events.push(msg)
     }
   }
+  // A hidden window paints no new frames, so a call that waits for one would hang: every call times out.
   const send = (method, params = {}) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       const n = ++id
-      waiting.set(n, resolve)
+      const timer = setTimeout(() => {
+        waiting.delete(n)
+        reject(new Error(`${method} did not answer within 15 s`))
+      }, 15_000)
+      waiting.set(n, (msg) => {
+        clearTimeout(timer)
+        resolve(msg)
+      })
       ws.send(JSON.stringify({ id: n, method, params }))
     })
   return { send, events, close: () => ws.close() }
@@ -59,6 +68,20 @@ try {
     if (!ok) throw new Error(`no page button "${arg}"`)
     await new Promise((r) => setTimeout(r, 600))
     console.log(`on ${arg}`)
+  } else if (cmd === 'click') {
+    // The first visible button or label whose text starts with arg (labels: radio choices).
+    const res = await evaluate(s, `(() => {
+      const want = ${JSON.stringify(arg)}
+      // While the setup or the tour is open, only what they show counts; the page behind is covered.
+      const scope = document.querySelector('.tour, .setup') ?? document
+      const el = [...scope.querySelectorAll('button, label')].find((x) => x.offsetParent !== null && x.textContent.trim().startsWith(want))
+      if (!el) return null
+      el.click()
+      return el.textContent.trim().slice(0, 60)
+    })()`)
+    if (res === null) throw new Error(`nothing to click starting with "${arg}"`)
+    await new Promise((r) => setTimeout(r, 500))
+    console.log(`clicked ${res}`)
   } else if (cmd === 'errors') {
     // Reload the window and report what goes wrong while it starts.
     await s.send('Runtime.enable')
@@ -72,6 +95,8 @@ try {
     }
     console.log('root html length:', await evaluate(s, "document.getElementById('root').innerHTML.length"))
   } else if (cmd === 'shot') {
+    // No transitions: a capture mid-animation waits for frames a hidden window never paints.
+    await s.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
     const r = await s.send('Page.captureScreenshot', { format: 'png' })
     writeFileSync(arg, Buffer.from(r.result.data, 'base64'))
     console.log(`saved ${arg}`)

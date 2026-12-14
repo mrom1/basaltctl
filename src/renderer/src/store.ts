@@ -16,9 +16,11 @@ export interface AppState {
   /** Lines of the running task's output, per task. */
   taskLines: Record<string, string[]>
   makeRoom: MakeRoomState
+  /** The setup or the tour covers the window; the embedded Basalt page (a native view above all HTML) hides. */
+  overlay: boolean
 }
 
-let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false } }
+let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false }, overlay: false }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<AppState>): void {
@@ -46,6 +48,10 @@ export function useTaskLines(task: string): string[] {
 
 export function getApp(): AppState {
   return state
+}
+
+export function setOverlay(overlay: boolean): void {
+  if (state.overlay !== overlay) set({ overlay })
 }
 
 export function setSettings(settings: Settings): void {

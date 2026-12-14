@@ -4,11 +4,14 @@ import { delimiter, join } from 'node:path'
 import type { CheckResult, GpuSample } from '@shared/ipc'
 import type { Profile, Settings } from '@shared/settings'
 import { inspectBasalt } from './basalt'
+import { vcRuntimePresent } from './install'
 import { run } from './util/exec'
 import { isPortFree } from './util/net'
 
 const GIB = 1024 ** 3
-const CUDA_DLLS = ['cudart64_13.dll', 'cublas64_13.dll', 'cublasLt64_13.dll']
+// basalt.exe links the CUDA runtime statically; what it loads is cuBLAS (checked from its imports and by
+// running it with only these two DLLs and no CUDA on PATH). nvcuda.dll comes with the NVIDIA driver.
+const CUDA_DLLS = ['cublas64_13.dll', 'cublasLt64_13.dll']
 const FFMPEG_DLLS = ['avformat-63.dll', 'avformat-62.dll', 'avformat-61.dll', 'avformat-60.dll']
 
 const result = (id: string, label: string, status: CheckResult['status'], detail: string, fix: string | null = null, fixLabel: string | null = null): CheckResult => ({ id, label, status, detail, fix, fixLabel })
@@ -80,7 +83,7 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
   // GPU and driver.
   const smi = await run('nvidia-smi', ['--query-gpu=name,driver_version,compute_cap,memory.total', '--format=csv,noheader,nounits'], { timeoutMs: 15_000 })
   if (smi.spawnError || smi.code !== 0) {
-    out.push(result('gpu', 'NVIDIA driver', 'fail', 'nvidia-smi did not run: no NVIDIA driver, or it is broken.'))
+    out.push(result('gpu', 'NVIDIA driver', 'fail', 'nvidia-smi did not run: no NVIDIA driver, or it is broken. Install the current driver from nvidia.com.', 'open-driver-page', 'NVIDIA drivers'))
   } else {
     for (const line of smi.stdout.trim().split(/\r?\n/)) {
       const [name = '', driver = '', cap = '', total = ''] = line.split(',').map((s) => s.trim())
@@ -88,21 +91,23 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
       const blackwell = cap.startsWith('12.')
       const status = !blackwell || (major !== null && major < 580) ? 'fail' : 'ok'
       const problems = [!blackwell && `compute capability ${cap}; Basalt needs a Blackwell GPU (12.x)`, major !== null && major < 580 && 'Basalt needs an R580 driver or newer'].filter(Boolean)
-      out.push(result('gpu', 'GPU and driver', status, `${name}, ${Math.round(Number(total) / 1024)} GB, driver ${driver}, compute ${cap}${problems.length ? ` — ${problems.join('; ')}` : ''}`))
+      const oldDriver = major !== null && major < 580
+      out.push(result('gpu', 'GPU and driver', status, `${name}, ${Math.round(Number(total) / 1024)} GB, driver ${driver}, compute ${cap}${problems.length ? ` — ${problems.join('; ')}` : ''}`, oldDriver ? 'open-driver-page' : null, oldDriver ? 'NVIDIA drivers' : null))
     }
   }
 
-  // CUDA runtime DLLs: beside basalt.exe or on PATH (the server inherits this PATH).
+  // CUDA libraries: beside basalt.exe (where the setup puts them) or on PATH (the server inherits this PATH).
   const cudaDir = await findDirWith([join(dir, 'bin'), ...pathDirs()], CUDA_DLLS)
   if (cudaDir) {
-    out.push(result('cuda', 'CUDA 13 runtime', 'ok', `${CUDA_DLLS.join(', ')} in ${cudaDir}`))
+    out.push(result('cuda', 'CUDA 13 libraries', 'ok', `${CUDA_DLLS.join(', ')} in ${cudaDir}`))
   } else {
-    const cudaPath = process.env['CUDA_PATH']
-    const hint = cudaPath && (await findDirWith([join(cudaPath, 'bin', 'x64'), join(cudaPath, 'bin')], CUDA_DLLS))
-    out.push(result('cuda', 'CUDA 13 runtime', 'fail', hint
-      ? `Found in ${hint}, but that folder is not on PATH. Add it to PATH and restart basaltctl.`
-      : 'cudart64_13.dll / cublas64_13.dll not found. Install the CUDA 13 toolkit (or its runtime) and put its bin\\x64 on PATH.'))
+    out.push(result('cuda', 'CUDA 13 libraries', 'fail', 'cublas64_13.dll / cublasLt64_13.dll not found. basaltctl can put them into Basalt\'s bin folder from NVIDIA\'s own packages (about 370 MB); the CUDA toolkit is not needed.', 'install-cuda', 'Install CUDA libraries'))
   }
+
+  // The Microsoft C++ runtime Basalt's programs are built against.
+  out.push((await vcRuntimePresent())
+    ? result('vcredist', 'Visual C++ runtime', 'ok', 'Installed.')
+    : result('vcredist', 'Visual C++ runtime', 'fail', 'msvcp140.dll / vcruntime140_1.dll are missing; Basalt cannot start without them.', 'install-vcredist', 'Install it'))
 
   // Python environment.
   out.push(await checkVenv(dir))
@@ -154,7 +159,7 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
 async function checkVenv(dir: string): Promise<CheckResult> {
   const python = join(dir, '.venv', 'Scripts', 'python.exe')
   if (!(await exists(python))) {
-    return result('venv', 'Python environment', 'fail', `No .venv in ${dir}. basalt serve needs Python 3.12+ with requirements.txt installed there.`, 'install-venv', 'Create .venv')
+    return result('venv', 'Python environment', 'fail', `No .venv in ${dir}. basalt serve needs Python 3.12+ with requirements.txt installed there. Without a Python on this PC, a portable one goes into ${dir}\\python (no installer, nothing on PATH).`, 'install-venv', 'Set up Python')
   }
   let pins: { name: string; version: string }[] = []
   try {

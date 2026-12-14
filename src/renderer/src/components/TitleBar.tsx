@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react'
 import type { BasaltInstall } from '@shared/ipc'
 import mark from '../assets/basalt-mark.svg'
 import { STATUS_TEXT } from '../features/ServerPage'
 import { useApp } from '../store'
 
-export type PageId = 'server' | 'profiles' | 'models' | 'checks' | 'updates' | 'energy' | 'clients' | 'settings'
+export type PageId = 'server' | 'profiles' | 'models' | 'checks' | 'updates' | 'energy' | 'clients' | 'settings' | 'guide'
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: 'server', label: 'Server' },
@@ -21,10 +22,27 @@ interface Props {
   onPage(page: PageId): void
   install: BasaltInstall | null
   configured: boolean
+  onTour(): void
+  onSetup(): void
 }
 
-export function TitleBar({ page, onPage, install, configured }: Props): React.JSX.Element {
+export function TitleBar({ page, onPage, install, configured, onTour, onSetup }: Props): React.JSX.Element {
   const server = useApp((s) => s.server)
+  const [help, setHelp] = useState(false)
+
+  useEffect(() => {
+    if (!help) return
+    const close = (e: MouseEvent): void => {
+      if (!(e.target as HTMLElement).closest('.help')) setHelp(false)
+    }
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [help])
+
+  const pick = (fn: () => void): void => {
+    setHelp(false)
+    fn()
+  }
   return (
     <header className="titlebar">
       <div className="brand">
@@ -48,6 +66,16 @@ export function TitleBar({ page, onPage, install, configured }: Props): React.JS
           </button>
         ))}
       </nav>
+      <div className="help">
+        <button className={`help-btn${help || page === 'guide' ? ' on' : ''}`} aria-label="Help" title="Help" onClick={() => setHelp(!help)}>?</button>
+        {help ? (
+          <div className="help-menu" role="menu">
+            <button role="menuitem" onClick={() => pick(onTour)}>Show me around<span className="muted">a short tour of the pages</span></button>
+            <button role="menuitem" onClick={() => pick(() => onPage('guide'))}>Guide<span className="muted">how everything works</span></button>
+            <button role="menuitem" onClick={() => pick(onSetup)}>Run setup again<span className="muted">find or install Basalt, requirements, model</span></button>
+          </div>
+        ) : null}
+      </div>
     </header>
   )
 }

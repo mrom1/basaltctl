@@ -44,7 +44,7 @@ export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'ch
   return (
     <div className="server-page">
       <div className="server-head">
-        <StatusBlock server={server} />
+        <StatusBlock server={server} selected={profiles.find((p) => p.id === profileId)?.name ?? null} />
         <div className="server-controls">
           {profiles.length ? (
             <Select
@@ -96,7 +96,7 @@ export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'ch
   )
 }
 
-function StatusBlock({ server }: { server: ServerState }): React.JSX.Element {
+function StatusBlock({ server, selected }: { server: ServerState; selected: string | null }): React.JSX.Element {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -114,7 +114,7 @@ function StatusBlock({ server }: { server: ServerState }): React.JSX.Element {
           {server.status === 'starting' && server.loadPercent !== null ? <span className="muted"> · loading {Math.round(server.loadPercent)}%</span> : null}
         </div>
         <div className="status-sub mono">
-          {server.profileName ?? 'no profile'}
+          {server.profileName ?? (selected ? `${selected} · ready to start` : 'no profile yet')}
           {server.port ? ` · 127.0.0.1:${server.port}` : ''}
           {elapsed !== null && (server.status === 'ready' || server.status === 'starting') ? ` · ${server.status === 'ready' ? 'up' : 'starting for'} ${fmt(elapsed)}` : ''}
           {server.pid ? ` · pid ${server.pid}` : ''}
@@ -158,8 +158,11 @@ function GpuStrip(): React.JSX.Element | null {
 }
 
 /** The area Basalt's page is drawn over: the main process places a native view on these bounds. */
-function PageView({ visible, server }: { visible: boolean; server: ServerState }): React.JSX.Element {
+function PageView({ visible: running, server }: { visible: boolean; server: ServerState }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  // The native view would cover the setup and the tour, which are HTML.
+  const overlay = useApp((s) => s.overlay)
+  const visible = running && !overlay
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -181,7 +184,7 @@ function PageView({ visible, server }: { visible: boolean; server: ServerState }
 
   return (
     <div ref={ref} className="page-view">
-      {!visible ? (
+      {!running ? (
         <div className="empty">
           {server.status === 'starting'
             ? `Loading the model${server.loadPercent !== null ? ` · ${Math.round(server.loadPercent)}%` : ''}. Basalt's page appears here when it is ready.`

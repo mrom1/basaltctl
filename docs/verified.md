@@ -112,6 +112,41 @@ The packaged build, started with `--hidden` (no window), carried over the real i
 its `.totals.json`. Electron's own folder is named after `productName` (`%APPDATA%\basaltctl`); the old
 `%APPDATA%\BasaltDeck` held only Chromium caches and was deleted.
 
+## Setting up a PC without CUDA or Python (2026-12-14)
+
+- **What basalt.exe loads:** its import strings name `cublas64_13.dll`, `cublasLt64_13.dll`, `nvcuda.dll` (the
+  driver), `nvcudart_hybrid64.dll` and the MSVC runtime (`msvcp140.dll`, `vcruntime140(_1).dll`,
+  `msvcp140_atomic_wait.dll`) — not `cudart64_13.dll`: the CUDA runtime is linked in. `nvcudart_hybrid64.dll` is on
+  no path on this PC and Basalt runs, so it is optional. The check therefore asks for cuBLAS only.
+- **cuBLAS without the toolkit:** PyPI's `nvidia-cublas` 13.11.0.59 (365 MB) and `nvidia-cuda-runtime` 13.5.76
+  (3 MB) have `win_amd64` wheels holding `nvidia/cu13/bin/x86_64/cublas64_13.dll`, `cublasLt64_13.dll` and
+  `cudart64_13.dll`. With all CUDA folders removed from PATH, `basalt.exe --version` failed with `-1073741515`;
+  with the wheel DLLs in `bin` it printed `v0.7.3`. A full `basalt serve` of the Unbound Q8 pack from a fresh
+  install, CUDA off PATH, loaded and answered a chat request.
+- **Portable Python:** astral-sh/python-build-standalone publishes
+  `cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only.tar.gz` (45 MB) with a `SHA256SUMS` asset; Windows'
+  tar unpacks it, and a `.venv` made from it installed Basalt's 9 requirements (numpy 2.5.3 imports).
+- **Fresh install end to end** (scratch folder, through the app's own functions): Basalt 0.7.3 from GitHub,
+  portable Python, `.venv`, cuBLAS: 921 MB in all.
+- **Basalt updates keep added DLLs:** a release swap replaces `bin`; cuBLAS and FFmpeg DLLs (by name) are copied
+  from the outgoing `bin` into the new one, on update and on rollback.
+- **Finding Basalt:** beside the app, `basalt`/`basalt-v*` folders in the home, Downloads, Desktop and
+  `%LOCALAPPDATA%\Programs`, and in the root, `Apps`, `Tools`, `AI` and `Program Files` of drives C-J, plus a
+  running `basalt.exe`. On this PC it found `C:\Apps\basalt` in 330 ms.
+- **Model suggestions** are the rows of the installed Basalt's README "Models" table that link a Hugging Face repo
+  (9 in 0.7.3; GLM, which needs converting, is left out).
+- **Setup walk-through** (isolated test instance, fresh settings): found Basalt, checks all OK, picked the pack,
+  created "Full speed" and "Shared GPU" with Full speed active; tour, ? menu and Guide rendered.
+
+## Testing beside a running basaltctl
+
+- Dev runs (`electron.exe .`) and the installed exe used the same Electron userData folder, so they shared the
+  single-instance lock: a second launch would quit and bring the other's window forward. Dev runs now use
+  `%APPDATA%\basaltctl-dev`; `--user-data=<dir>` gives a test run its own lock.
+- A window created hidden stops painting after a while; `Page.captureScreenshot` then never answers. Tests use
+  `--offscreen` (a real window at x = -20000, `showInactive`, no taskbar button, not focusable): it painted every
+  frame and was never the foreground window. The driver also emulates reduced motion and times calls out at 15 s.
+
 ## Windows facts
 
 - `tar` first on PATH can be Git's GNU tar (`/usr/bin/tar: Cannot connect to C: resolve failed`); zips are

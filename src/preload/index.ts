@@ -71,6 +71,11 @@ const api: Api = {
   removeModelFile: (path) => invoke(Channels.modelsRemoveFile, path),
   diskFree: (path) => invoke(Channels.diskFree, path),
 
+  findBasalt: () => invoke(Channels.setupFind),
+  defaultBasaltDir: () => invoke(Channels.setupDefaultDir),
+  installBasalt: (dir) => invoke(Channels.setupInstallBasalt, dir),
+  modelSuggestions: () => invoke(Channels.setupSuggestions),
+
   onServerState: (cb) => subscribe(Channels.serverState, cb),
   onServerLog: (cb) => subscribe(Channels.serverLog, cb),
   onGpuSample: (cb) => subscribe(Channels.gpuSample, cb),

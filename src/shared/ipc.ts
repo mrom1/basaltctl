@@ -63,8 +63,30 @@ export const Channels = {
   modelsDownloadPause: 'models:download-pause',
   modelsAddFile: 'models:add-file',
   modelsRemoveFile: 'models:remove-file',
-  diskFree: 'disk:free'
+  diskFree: 'disk:free',
+
+  setupFind: 'setup:find',
+  setupDefaultDir: 'setup:default-dir',
+  setupInstallBasalt: 'setup:install-basalt',
+  setupSuggestions: 'setup:suggestions'
 } as const
+
+/** A Basalt install found on this PC. */
+export interface BasaltCandidate {
+  dir: string
+  version: string | null
+  error: string | null
+  /** The one the settings point at. */
+  current: boolean
+}
+
+/** A model Basalt's README lists, to suggest in setup. */
+export interface ModelSuggestion {
+  name: string
+  repo: string
+  context: string
+  note: string
+}
 
 export interface AppInfo {
   version: string
@@ -395,6 +417,15 @@ export interface Api {
   removeModelFile(path: string): Promise<Settings>
   /** Free bytes on the drive a folder is (or would be) on; null when unknown. */
   diskFree(path: string): Promise<number | null>
+
+  /** Basalt installs found on this PC (beside the app, usual folders on each drive, Downloads, a running one). */
+  findBasalt(): Promise<BasaltCandidate[]>
+  /** Where setup installs Basalt by default: beside the app's own folder. */
+  defaultBasaltDir(): Promise<string>
+  /** Downloads the latest Basalt release into dir (new or empty) and makes it the Basalt folder. Task "setup". */
+  installBasalt(dir: string): Promise<Settings>
+  /** Models to suggest, from the installed Basalt's README. */
+  modelSuggestions(): Promise<ModelSuggestion[]>
 
   onServerState(cb: (state: ServerState) => void): () => void
   onServerLog(cb: (lines: LogLine[]) => void): () => void

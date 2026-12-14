@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { app, BrowserWindow, Notification } from 'electron'
 import { APP_ID } from '@shared/branding'
 import { Channels, EventChannels } from '@shared/ipc'
@@ -16,6 +17,13 @@ import { createMainWindow } from './window'
 
 const devUrl = process.env['ELECTRON_RENDERER_URL']
 const startHidden = process.argv.includes('--hidden')
+
+// The single-instance lock and Electron's caches live in the userData folder. A dev run gets its own
+// (basaltctl-dev), so it never hands itself to the installed app; --user-data=<dir> gives a test run
+// a lock of its own beside both.
+const userData = process.argv.find((a) => a.startsWith('--user-data='))?.slice('--user-data='.length)
+if (userData) app.setPath('userData', userData)
+else if (!app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'basaltctl-dev'))
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

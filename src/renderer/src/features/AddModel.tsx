@@ -8,11 +8,11 @@ import { clearTask, useApp } from '../store'
  * where it goes. The download runs in parallel ranges, can be paused and resumed, and is checked
  * against the SHA-256 the repository published.
  */
-export function AddModel({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }): React.JSX.Element {
+export function AddModel({ onClose, onAdded, initialLink }: { onClose: () => void; onAdded: (path: string) => void; initialLink?: string }): React.JSX.Element {
   const task = useApp((s) => s.tasks['download'])
   const settings = useApp((s) => s.settings)
   const profiles = settings?.profiles ?? []
-  const [link, setLink] = useState('')
+  const [link, setLink] = useState(initialLink ?? '')
   const [lookup, setLookup] = useState<HfLookup | null>(null)
   const [pick, setPick] = useState<string | null>(null)
   const [destDir, setDestDir] = useState('')
@@ -27,6 +27,14 @@ export function AddModel({ onClose, onAdded }: { onClose: () => void; onAdded: (
   const partial = pack && destDir === lookup?.defaultDir ? (lookup.partial[pack.path] ?? 0) : 0
   const needed = pack ? pack.bytes - partial : 0
 
+  // A suggestion opens the panel with its repository already looked up.
+  useEffect(() => {
+    if (initialLink) {
+      setLink(initialLink)
+      void find(initialLink)
+    }
+  }, [initialLink])
+
   useEffect(() => {
     if (!destDir) return
     let live = true
@@ -36,14 +44,14 @@ export function AddModel({ onClose, onAdded }: { onClose: () => void; onAdded: (
     }
   }, [destDir])
 
-  const find = async (): Promise<void> => {
+  const find = async (target = link): Promise<void> => {
     setError(null)
     setDone(null)
     // The last download's outcome belongs to that download, not to this lookup.
     if (task?.done) clearTask('download')
     setBusy(true)
     try {
-      const r = await window.api.lookupModel(link)
+      const r = await window.api.lookupModel(target)
       setLookup(r)
       setDestDir(r.defaultDir)
       // The pack the link named, else one already started, else the smallest.
@@ -65,7 +73,7 @@ export function AddModel({ onClose, onAdded }: { onClose: () => void; onAdded: (
     try {
       const path = await window.api.downloadModel({ repo: lookup.repo.repo, revision: lookup.repo.revision, gated: lookup.repo.gated, pack, destDir, addStarterProfiles: starters })
       setDone(path)
-      onAdded()
+      onAdded(path)
     } catch (e) {
       setError(errorText(e))
       // A paused or broken download can be resumed: refresh what is already there.

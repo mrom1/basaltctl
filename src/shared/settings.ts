@@ -88,9 +88,13 @@ export const SettingsSchema = z.looseObject({
       /** Restart Basalt when it exits on its own after it was ready. */
       watchdog: z.boolean().default(true),
       /** Start the active profile when basaltctl starts. */
-      autoStart: z.boolean().default(false)
+      autoStart: z.boolean().default(false),
+      /** The setup guide was finished or skipped; it opens by itself only before that. */
+      setupDone: z.boolean().default(false),
+      /** The tour was shown once. */
+      tourDone: z.boolean().default(false)
     })
-    .default({ closeToTray: false, watchdog: true, autoStart: false }),
+    .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false }),
   /** Make room: step aside for other GPU programs while they run. */
   makeRoom: z
     .looseObject({

@@ -251,6 +251,72 @@ input[type="number"].input { width: 150px; }
 .bar-v { width: 100%; background: var(--ember); border-radius: 2px 2px 0 0; min-height: 1px; }
 .bars-axis { display: flex; justify-content: space-between; max-width: 1100px; margin-top: 6px; }
 
+/* ---- Help menu in the title bar ---- */
+.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.link:hover { text-decoration: underline; }
+.help { position: relative; -webkit-app-region: no-drag; margin-left: 4px; }
+.help-btn {
+  width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--fg-3);
+  font: 600 13px/1 var(--font-sans); cursor: pointer;
+}
+.help-btn:hover, .help-btn.on { color: var(--fg); border-color: var(--basalt-500); }
+.help-menu {
+  position: absolute; right: 0; top: 34px; z-index: 50; width: 300px; padding: 6px;
+  background: var(--basalt-800); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+}
+.help-menu button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer; font-size: 13.5px; }
+.help-menu button:hover { background: var(--basalt-700); }
+.help-menu .muted { font-size: 12px; }
+
+/* ---- Setup ---- */
+.setup { position: fixed; top: var(--head); left: 0; right: 0; bottom: 0; z-index: 30; background: var(--bg); display: grid; grid-template-columns: 240px 1fr; }
+.setup-rail { border-right: 1px solid var(--line); padding: 36px 24px; display: flex; flex-direction: column; gap: 6px; }
+.setup-step { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 6px; color: var(--fg-3); font-size: 14px; }
+.setup-step.on { color: var(--fg); background: var(--basalt-800); }
+.setup-step.past { color: var(--fg-2); }
+.setup-num { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font: 12px var(--font-mono); flex: none; }
+.setup-step.on .setup-num { border-color: var(--accent); color: var(--accent); }
+.setup-step.past .setup-num { border-color: rgba(163, 184, 75, .5); color: var(--ok); }
+.setup-skip { margin-top: auto; font-size: 13px; }
+.setup-body { overflow: auto; padding: 44px 56px 60px; max-width: 980px; }
+.setup-title { font-size: 28px; font-weight: 650; letter-spacing: -.02em; margin: 0 0 16px; }
+.setup-body .label { margin: 8px 0 12px; }
+.setup-list { color: var(--fg-2); margin: 0 0 18px; padding-left: 20px; line-height: 1.8; }
+.setup-nav { display: flex; justify-content: space-between; margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line-soft); }
+.suggestions { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.suggestion { display: flex; flex-direction: column; gap: 3px; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; cursor: pointer; color: var(--fg); }
+.suggestion:hover { border-color: var(--accent-line); background: rgba(255, 122, 61, .04); }
+.profile-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; max-width: 760px; }
+.profile-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---- Tour: a spotlight on the title-bar button and a card under it ---- */
+.tour { position: fixed; inset: 0; z-index: 60; }
+.tour-dim { position: fixed; inset: 0; background: rgba(5, 6, 8, .72); }
+.tour-spot {
+  position: fixed; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(5, 6, 8, .72); outline: 1px solid var(--accent-line);
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+.tour-card {
+  position: fixed; width: 380px; padding: 16px 18px 14px; background: var(--basalt-800); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 18px 48px rgba(0, 0, 0, .55); transition: left .25s ease;
+}
+.tour-card p { margin: 10px 0 14px; color: var(--fg); font-size: 14px; line-height: 1.55; }
+.tour-nav { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
+
+/* ---- Guide ---- */
+.guide { display: grid; grid-template-columns: 260px 1fr; height: 100%; }
+.guide-toc { border-right: 1px solid var(--line); padding: 32px 24px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.guide-toc .label { margin-bottom: 8px; }
+.guide-toc .link { color: var(--fg-2); font-size: 13.5px; }
+.guide-toc .link:hover { color: var(--fg); }
+.guide-body { overflow: auto; padding: 32px var(--gut) 60px; }
+.guide-body p { color: var(--fg-2); max-width: 760px; margin: 12px 0; }
+.guide-body b { color: var(--fg); font-weight: 600; }
+.guide-dl { display: grid; grid-template-columns: 180px 1fr; gap: 10px 24px; max-width: 900px; margin: 14px 0; }
+.guide-dl dt { color: var(--fg); font-weight: 550; }
+.guide-dl dd { margin: 0; color: var(--fg-2); }
+
 .statusbar {
   display: flex; align-items: center; gap: 24px; padding: 0 var(--gut);
   border-top: 1px solid var(--line);

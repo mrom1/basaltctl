@@ -40,6 +40,8 @@ electron-builder `portable` target.
 | Benchmarks | `bench.ts` | Profiles → Benchmark |
 | GPU handoff | `makeRoom.ts` | Settings |
 | Hugging Face downloads | `hf.ts`, `util/parallelDownload.ts`, `models.ts` | Models → Add model |
+| Finding and installing Basalt, cuBLAS, VC++ runtime, model suggestions | `install.ts`, `fixes.ts` | Setup |
+| Setup, tour, guide | — | `Setup.tsx`, `Tour.tsx`, `GuidePage.tsx` (? menu) |
 | Tray, close to tray, start with Windows | `tray.ts`, `ipc.ts` | Settings |
 
 ## Milestones
@@ -96,6 +98,13 @@ addresses when the profile allows network access.
   check (compares the LFS SHA-256 on the main branch).
 - Network access per profile with a generated API key passed via `--api-key-file`.
 - Tray icon with start/stop, close to tray, start with Windows (packaged exe), start the active profile on launch.
+
+### Setup, tour, guide ✅
+- First-run setup (opens by itself until finished or skipped; again from the ? menu): find or install Basalt,
+  requirements with fixes (cuBLAS from NVIDIA's wheels, portable Python and `.venv`, VC++ runtime, driver link),
+  model from the PC or Basalt's README list, starter profiles, start.
+- Tour: each page's title-bar button in a spotlight with a short explanation.
+- Guide page: concepts, every profile setting, failures and what to do, where things are stored.
 
 ## Next ideas
 - Render release notes as Markdown.

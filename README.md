@@ -19,8 +19,19 @@ Plan and status: [PLAN.md](PLAN.md). What was checked against the real Basalt an
 
 ## Use
 
-Put `basaltctl-<version>-portable.exe` anywhere and start it. It asks for the Basalt folder (the extracted
-release, holding `bin\basalt.exe`), then for a profile. Its settings go to `basaltctl.json` next to the exe.
+Put `basaltctl-<version>-portable.exe` anywhere and start it. On the first start a setup walks through:
+
+1. **Basalt:** finds an existing install (beside the app, in the usual folders on each drive, in Downloads, or a
+   running one), or installs the latest release from GitHub into a folder you choose (default: beside the app's
+   folder, e.g. `C:\Apps\basaltctl` → `C:\Apps\basalt`).
+2. **Requirements:** checks the GPU and driver and installs what is missing. The CUDA libraries Basalt loads
+   (cuBLAS) come from NVIDIA's own wheels on PyPI into Basalt's `bin` folder, so the CUDA toolkit is not needed;
+   Python is a portable copy in `<Basalt>\python` with the `.venv` made from it. Only the Visual C++ runtime installs
+   system-wide (one Windows prompt). The NVIDIA driver has to come from nvidia.com.
+3. **Model:** one already on the PC, or one of the models Basalt's own README lists, downloaded from Hugging Face.
+4. **Profiles:** "Full speed" and "Shared GPU" for that model.
+
+A tour and a guide are behind the **?** in the title bar. Settings go to `basaltctl.json` next to the exe.
 
 ## Develop
 
@@ -33,15 +44,21 @@ npm run typecheck
 npm run dist       # dist\basaltctl-<version>-portable.exe
 ```
 
-End-to-end checks drive the running app over the DevTools protocol:
+End-to-end checks drive the running app over the DevTools protocol. `--offscreen` opens a real window outside
+every monitor (no focus, no taskbar button), `--user-data` gives the run its own instance lock beside a running
+basaltctl, and `--settings` its own settings file:
 
 ```powershell
 npm run build
-node_modules\electron\dist\electron.exe . --remote-debugging-port=9333
+node_modules\electron\dist\electron.exe . --offscreen --user-data=%TEMP%\bctl-e2e\ud --settings=%TEMP%\bctl-e2e\basaltctl.json --remote-debugging-port=9336
+$env:CDP_PORT = '9336'
 node tests/e2e/cdp.mjs eval "window.api.serverState()"
+node tests/e2e/cdp.mjs click Start          # buttons and labels by their text; inside the setup or tour when open
 node tests/e2e/cdp.mjs nav Energy
 node tests/e2e/cdp.mjs shot energy.png
 ```
+
+Dev runs keep Electron's own data in `%APPDATA%\basaltctl-dev`, apart from the installed app.
 
 ## Credits
 

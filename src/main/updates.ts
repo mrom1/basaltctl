@@ -1,4 +1,4 @@
-import { access, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
 import type { Report } from './fixes'
@@ -148,6 +148,24 @@ export async function swapInstall(
   await rename(nextPrev, prev)
 }
 
+/**
+ * DLLs basaltctl (or the user) put into bin that no release ships: cuBLAS from the setup and FFmpeg for
+ * video. A swap replaces the whole bin folder, so they are copied from the bin that left into the one that
+ * came in, unless the new one has its own. Only these names; an old release's own DLLs are never carried.
+ */
+const ADDED_DLL = /^(cublas|cublasLt|cudart|nvblas)64_\d+\.dll$|^(avcodec|avformat|avutil|avfilter|avdevice|swscale|swresample|postproc)-\d+\.dll$/i
+
+export async function carryOverAddedDlls(fromBin: string, toBin: string): Promise<string[]> {
+  const have = new Set((await readdir(toBin).catch(() => [] as string[])).map((n) => n.toLowerCase()))
+  const carried: string[] = []
+  for (const name of await readdir(fromBin).catch(() => [] as string[])) {
+    if (!ADDED_DLL.test(name) || have.has(name.toLowerCase())) continue
+    await copyFile(join(fromBin, name), join(toBin, name))
+    carried.push(name)
+  }
+  return carried
+}
+
 export interface InstallOutcome {
   version: string
   requirementsChanged: boolean
@@ -183,6 +201,7 @@ export async function installRelease(basaltDir: string, release: ReleaseInfo, in
     report('Swapping in the new release', 0.88)
     const incoming = await readdir(root)
     await swapInstall(basaltDir, root, incoming, await currentReleaseItems(basaltDir, incoming), installed)
+    await carryOverAddedDlls(join(basaltDir, PREVIOUS, 'bin'), join(basaltDir, 'bin'))
 
     const requirementsChanged = oldReq.trim() !== newReq.trim()
     if (requirementsChanged) await installVenv(basaltDir, (m, f) => report(m, f === 1 ? 0.99 : null))
@@ -209,6 +228,7 @@ export async function rollback(basaltDir: string, installed: string, report: Rep
   try {
     report(`Going back to Basalt ${manifest.version}`, 0.3)
     await swapInstall(basaltDir, staged, manifest.items, await currentReleaseItems(basaltDir, manifest.items), installed)
+    await carryOverAddedDlls(join(basaltDir, PREVIOUS, 'bin'), join(basaltDir, 'bin'))
   } catch (error) {
     await rename(staged, prevDir).catch(() => {})
     throw error

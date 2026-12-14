@@ -16,7 +16,11 @@ const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'"
 
 export function createMainWindow(devUrl: string | undefined, show = true): BrowserWindow {
+  // End-to-end tests: a real, painting window placed outside every monitor, without focus or a taskbar
+  // button, so nobody sees it (a hidden window stops painting, and screenshots of it hang).
+  const offscreen = process.argv.includes('--offscreen')
   const window = new BrowserWindow({
+    ...(offscreen ? { x: -20000, y: 0, skipTaskbar: true, focusable: false } : {}),
     title: PRODUCT_NAME,
     // The packaged exe carries the icon too; this also covers dev runs and the taskbar.
     icon: appIconPath(),
@@ -38,7 +42,8 @@ export function createMainWindow(devUrl: string | undefined, show = true): Brows
   })
 
   // Started with Windows (--hidden): stay in the tray until opened.
-  if (show) window.once('ready-to-show', () => window.show())
+  if (offscreen) window.once('ready-to-show', () => window.showInactive())
+  else if (show) window.once('ready-to-show', () => window.show())
 
   // The dev server injects inline scripts for hot reload, so the policy is for packaged builds.
   if (!devUrl) {

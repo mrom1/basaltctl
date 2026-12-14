@@ -1,4 +1,5 @@
-import { createWriteStream } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
@@ -39,6 +40,35 @@ export async function download(
   } catch (error) {
     await rm(part, { force: true })
     throw error
+  }
+}
+
+export async function sha256Of(path: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+  return hash.digest('hex')
+}
+
+/**
+ * Downloads url to path and checks it against a published SHA-256 (null: nothing published).
+ * Progress goes to report, scaled into [from, to] of the caller's task.
+ */
+export async function downloadVerified(
+  url: string,
+  path: string,
+  sha256: string | null,
+  label: string,
+  report: (message: string, fraction?: number | null) => void,
+  from = 0,
+  to = 1
+): Promise<void> {
+  const MB = 1048576
+  await download(url, path, (got, total) =>
+    report(`Downloading ${label}: ${(got / MB).toFixed(0)}${total ? ` of ${(total / MB).toFixed(0)}` : ''} MB`, total ? from + (got / total) * (to - from) : null)
+  )
+  if (sha256 && (await sha256Of(path)) !== sha256.toLowerCase()) {
+    await rm(path, { force: true })
+    throw new Error(`${label} does not match its published checksum; it was deleted. Try again.`)
   }
 }
 

@@ -10,17 +10,17 @@ import { runChecks } from './checks'
 import { clientsInfo, testClient } from './clients'
 import type { EnergyMeter } from './energy'
 import { installFfmpeg, installVenv, type Report } from './fixes'
-import type { MakeRoomWatcher } from './makeRoom'
-import { describeRepo, fileUrl, hfToken, parseHfLink } from './hf'
-import { downloadPack } from './models'
-import { DownloadCancelled, partialBytes } from './util/parallelDownload'
 import { gpuProcesses, type GpuSampler } from './gpu'
-import { checkRemote, scanPacks, verifyPack } from './models'
+import { describeRepo, fileUrl, hfToken, parseHfLink } from './hf'
+import { defaultInstallDir, findInstalls, installBasalt, installCudaRuntime, installVcRuntime, modelSuggestions } from './install'
+import type { MakeRoomWatcher } from './makeRoom'
+import { checkRemote, downloadPack, scanPacks, verifyPack } from './models'
 import { apiKeyFileFor, buildBasaltConfig, configPathFor, importBasaltConfig, serializeConfig, starterProfiles } from './profiles'
 import type { ServerManager } from './server'
 import type { SettingsStore } from './settingsStore'
 import { checkUpdates, installRelease, previousInstall, rollback } from './updates'
 import { broadcast } from './util/broadcast'
+import { DownloadCancelled, partialBytes } from './util/parallelDownload'
 import type { BasaltPageView } from './view'
 
 export interface Services {
@@ -182,12 +182,26 @@ export function registerIpc(svc: Services): void {
       ownPort: server.isRunning() ? state.port : null
     })
   })
-  ipcMain.handle(Channels.checksFix, (_e, fix: string) => {
+  ipcMain.handle(Channels.checksFix, async (_e, fix: string) => {
+    if (fix === 'open-driver-page') return shell.openExternal('https://www.nvidia.com/en-us/drivers/')
+    if (fix === 'install-vcredist') return runTask('fix', (r) => installVcRuntime(r))
     const dir = requireBasaltDir(store.get())
     if (fix === 'install-venv') return runTask('fix', (r) => installVenv(dir, r))
     if (fix === 'install-ffmpeg') return runTask('fix', (r) => installFfmpeg(dir, r))
+    if (fix === 'install-cuda') return runTask('fix', (r) => installCudaRuntime(dir, r))
     throw new Error(`Unknown fix ${fix}`)
   })
+
+  // ---- Setup
+  // The folder the app itself lives in (the portable exe's, not the temp folder it unpacks to); null in a dev run.
+  const appDir = (): string | null => process.env['PORTABLE_EXECUTABLE_DIR'] ?? (app.isPackaged ? dirname(process.execPath) : null)
+  ipcMain.handle(Channels.setupFind, () => findInstalls(appDir(), store.get().basaltDir))
+  ipcMain.handle(Channels.setupDefaultDir, () => defaultInstallDir(appDir()))
+  ipcMain.handle(Channels.setupInstallBasalt, async (_e, dir: string) => {
+    await runTask('setup', (r) => installBasalt(dir, r))
+    return store.update({ basaltDir: dir })
+  })
+  ipcMain.handle(Channels.setupSuggestions, () => modelSuggestions(store.get().basaltDir))
 
   // ---- Updates
   const installedVersion = async (dir: string): Promise<string> => {
