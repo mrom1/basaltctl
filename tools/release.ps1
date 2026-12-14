@@ -3,6 +3,8 @@
 #   npm version patch --no-git-tag-version      # or minor / major; commit the version bump
 #   powershell -ExecutionPolicy Bypass -File tools\release.ps1 [-NotesFile notes.md]
 # Without -NotesFile, GitHub writes the notes from the commits since the last release.
+# A preview for testers: a version with a suffix (npm version 0.2.0-preview.1 --no-git-tag-version) is published
+# as a GitHub pre-release; only copies with "Include preview versions" on offer it.
 param([string]$NotesFile = '')
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -27,7 +29,8 @@ git push origin main
 git push origin $tag
 
 $notes = if ($NotesFile) { @('--notes-file', $NotesFile) } else { @('--generate-notes') }
-gh release create $tag $exe --title "basaltctl $version" @notes
+$preview = if ($version -match '-') { @('--prerelease') } else { @() }
+gh release create $tag $exe --title "basaltctl $version" @notes @preview
 if ($LASTEXITCODE) { throw 'gh release create failed; the tag is pushed, so retry just that step.' }
 $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 Write-Host "Released $tag ($exe, sha256 $sha). GitHub publishes the same digest; basaltctl checks it before updating."

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseRunningPrograms } from '../../src/main/gpu'
-import { relaunchArgs, toAppReleases } from '../../src/main/selfUpdate'
+import { compareAppVersions, relaunchArgs, toAppReleases } from '../../src/main/selfUpdate'
 
 const release = (tag: string, extra: object = {}): never =>
   ({
@@ -19,6 +19,20 @@ describe('basaltctl releases', () => {
     ])
     expect(list.map((r) => r.version)).toEqual(['0.2.0', '0.1.1'])
     expect(list[0]).toMatchObject({ assetUrl: 'https://x/v0.2.0.exe', assetSize: 111, sha256: 'abc123' })
+  })
+
+  it('offers pre-releases only to testers who include previews', () => {
+    const json = [release('v0.1.1'), release('v0.2.0-preview.1', { prerelease: true }), release('v0.2.0-preview.2', { prerelease: true })]
+    expect(toAppReleases(json).map((r) => r.version)).toEqual(['0.1.1'])
+    expect(toAppReleases(json, true).map((r) => r.version)).toEqual(['0.2.0-preview.2', '0.2.0-preview.1', '0.1.1'])
+    // The final version comes before its previews, so a tester gets it.
+    expect(toAppReleases([...json, release('v0.2.0')], true)[0]?.version).toBe('0.2.0')
+  })
+
+  it('orders app versions with previews before their final version', () => {
+    const sorted = ['0.2.0', '0.1.1', '0.2.0-preview.10', '0.2.0-preview.2', '0.2.1', '0.2.0-preview.1'].sort(compareAppVersions)
+    expect(sorted).toEqual(['0.1.1', '0.2.0-preview.1', '0.2.0-preview.2', '0.2.0-preview.10', '0.2.0', '0.2.1'])
+    expect(compareAppVersions('v0.1.0', '0.1.0')).toBe(0)
   })
 
   it('takes a release without a digest (older GitHub assets) with sha256 null', () => {

@@ -25,9 +25,31 @@ interface GhRelease {
   assets: { name: string; browser_download_url: string; size: number; digest?: string | null }[]
 }
 
-export function toAppReleases(json: GhRelease[]): AppRelease[] {
+/**
+ * Orders basaltctl versions: 0.2.0-preview.1 < 0.2.0-preview.2 < 0.2.0 < 0.2.1. A version with a suffix
+ * is a preview of the one without, so testers on a preview are offered the final version.
+ */
+export function compareAppVersions(a: string, b: string): number {
+  const split = (v: string): [number[], number[] | null] => {
+    const [core = '', pre] = v.replace(/^v/i, '').split(/-(.*)/s)
+    const nums = (s: string): number[] => s.split(/[.-]/).map((x) => Number.parseInt(x.replace(/\D+/g, ''), 10) || 0)
+    return [nums(core), pre ? nums(pre) : null]
+  }
+  const cmp = (x: number[], y: number[]): number => {
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] ?? 0) - (y[i] ?? 0)
+      if (d) return d < 0 ? -1 : 1
+    }
+    return 0
+  }
+  const [ca, pa] = split(a)
+  const [cb, pb] = split(b)
+  return cmp(ca, cb) || (pa && pb ? cmp(pa, pb) : pa ? -1 : pb ? 1 : 0)
+}
+
+export function toAppReleases(json: GhRelease[], includePreviews = false): AppRelease[] {
   return json
-    .filter((r) => !r.draft && !r.prerelease)
+    .filter((r) => !r.draft && (includePreviews || !r.prerelease))
     .map((r) => {
       const version = r.tag_name.replace(/^v/i, '')
       const asset = r.assets.find((a) => /^basaltctl-.+-portable\.exe$/i.test(a.name))
@@ -38,7 +60,7 @@ export function toAppReleases(json: GhRelease[]): AppRelease[] {
       }
     })
     .filter((r) => r.assetUrl)
-    .sort((a, b) => compareVersions(b.version, a.version))
+    .sort((a, b) => compareAppVersions(b.version, a.version))
 }
 
 /** The exe the user started: the portable launcher, not the copy it unpacked to %TEMP%. Null when not portable. */
@@ -46,12 +68,12 @@ export function portableExe(): string | null {
   return process.env['PORTABLE_EXECUTABLE_FILE'] ?? null
 }
 
-export async function checkAppUpdate(current: string): Promise<AppUpdateCheck> {
+export async function checkAppUpdate(current: string, includePreviews = false): Promise<AppUpdateCheck> {
   const canUpdate = portableExe() !== null
   try {
-    const releases = toAppReleases(await getJson<GhRelease[]>(`${apiBase()}/repos/${GITHUB_REPO}/releases?per_page=10`))
+    const releases = toAppReleases(await getJson<GhRelease[]>(`${apiBase()}/repos/${GITHUB_REPO}/releases?per_page=20`), includePreviews)
     const latest = releases[0] ?? null
-    const newer = !!latest && compareVersions(latest.version, current) > 0
+    const newer = !!latest && compareAppVersions(latest.version, current) > 0
     const ready = newer && latest ? await downloadedUpdate(latest) : false
     return { current, latest, newer, canUpdate, downloaded: ready, error: null }
   } catch (error) {

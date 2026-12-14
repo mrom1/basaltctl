@@ -188,6 +188,24 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
   are dropped. Counter names are English; a localized Windows names them differently.
 - `GET /metrics` `totals` (`requests`, `prompt`, `written`) persist across restarts in `<config>.totals.json`.
 
+## Diagnostics (2026-12-14, Axiom free plan, EU)
+
+- Ingest: `POST https://eu-central-1.aws.edge.axiom.co/v1/ingest/<dataset>?timestamp-field=_time` with
+  `Content-Type: application/x-ndjson` and `Content-Encoding: gzip` answers 200 `{"ingested":2,"failed":0,…}`.
+  A Basic token for one dataset can ingest but gets 403 on both query endpoints.
+- Query: `POST https://api.axiom.co/v1/datasets/_apl?format=tabular|legacy` works; the EU edge
+  `…/v1/query/_apl` answered 400. An "advanced" token with every dataset action ticked can also ingest (its
+  "create" action), but not manage tokens or monitors.
+- Free plan (Axiom's limits page): 3 datasets, 256 fields per dataset, 30 days retention, 500 GB/month loading.
+- In the app (off-screen instance, test dataset): a code whose address was changed to another host was refused
+  ("not made by the app's developer, or it was changed"); the real code showed its name, host, dataset and end
+  date, and turning it on sent `diag.on` with the system info at once. Page changes, a problem report (3.6 KB, no
+  user name in paths) and its `report` event arrived and read back through the query API.
+- Killing the app with diagnostics on and starting it again: diagnostics resumed, the killed session's queue was
+  sent, and `app.unclean_exit` arrived before `diag.resumed`. Turning off deleted the queue and the stored code;
+  an event logged just before was not in Axiom 20 s later. The code was only in the per-PC `diagnostics.json`,
+  never in the portable settings file.
+
 ## Not run live
 
 - **basalt-bench from the app:** not run, because a game was running on the GPU during the session; the table

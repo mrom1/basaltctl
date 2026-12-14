@@ -8,6 +8,7 @@ import { EnergyPage } from './features/EnergyPage'
 import { GuidePage } from './features/GuidePage'
 import { ModelsPage } from './features/ModelsPage'
 import { ProfilesPage } from './features/ProfilesPage'
+import { ReportDialog } from './features/ReportDialog'
 import { ServerPage } from './features/ServerPage'
 import { SettingsPage } from './features/SettingsPage'
 import { Setup } from './features/Setup'
@@ -22,8 +23,12 @@ export function App(): React.JSX.Element | null {
   const [installTick, setInstallTick] = useState(0)
   const [setup, setSetup] = useState(false)
   const [tour, setTour] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const settings = useApp((s) => s.settings)
   const basaltDir = settings?.basaltDir ?? null
+
+  // Which page the user was on is part of the log: it helps to follow what happened before a problem.
+  useEffect(() => window.api.logUi('info', 'ui.page', page), [page])
 
   useEffect(() => {
     void Promise.all([window.api.appInfo(), startStore()]).then(([i]) => {
@@ -53,7 +58,7 @@ export function App(): React.JSX.Element | null {
 
   return (
     <div className="shell">
-      <TitleBar page={page} onPage={setPage} install={install} configured={basaltDir !== null} onTour={() => setTour(true)} onSetup={() => setSetup(true)} />
+      <TitleBar page={page} onPage={setPage} install={install} configured={basaltDir !== null} onTour={() => setTour(true)} onSetup={() => setSetup(true)} onReport={() => setReporting(true)} />
       <main className={`page${page === 'server' ? ' page-server' : ''}${page === 'profiles' ? ' page-split' : ''}${page === 'guide' ? ' page-split' : ''}`}>
         {info.warnings.map((w) => (
           <div className="banner" key={w}>{w}</div>
@@ -65,7 +70,7 @@ export function App(): React.JSX.Element | null {
         {page === 'updates' ? <UpdatesPage onInstalled={refreshInstall} /> : null}
         {page === 'energy' ? <EnergyPage /> : null}
         {page === 'clients' ? <ClientsPage /> : null}
-        {page === 'settings' ? <SettingsPage install={install} info={info} /> : null}
+        {page === 'settings' ? <SettingsPage install={install} info={info} onReport={() => setReporting(true)} /> : null}
         {page === 'guide' ? <GuidePage onTour={() => setTour(true)} onSetup={() => setSetup(true)} /> : null}
       </main>
       <StatusBar info={info} />
@@ -80,6 +85,7 @@ export function App(): React.JSX.Element | null {
         />
       ) : null}
       {tour ? <Tour onPage={setPage} onClose={() => setTour(false)} /> : null}
+      {reporting ? <ReportDialog onClose={() => setReporting(false)} /> : null}
     </div>
   )
 }

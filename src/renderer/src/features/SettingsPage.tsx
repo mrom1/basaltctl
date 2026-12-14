@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import type { AppInfo, BasaltInstall, SystemInfo } from '@shared/ipc'
 import { Button, Copyable, Field, Section, Select, Toggle } from '../components/ui'
 import { HANDOFF } from '@shared/branding'
+import { DiagnosticsSection } from '../components/DiagnosticsSection'
 import { ProgramPicker } from '../components/ProgramPicker'
 import { useApp } from '../store'
 
-export function SettingsPage({ install, info }: { install: BasaltInstall | null; info: AppInfo }): React.JSX.Element {
+export function SettingsPage({ install, info, onReport }: { install: BasaltInstall | null; info: AppInfo; onReport: () => void }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const handoff = useApp((s) => s.makeRoom)
   const [system, setSystem] = useState<SystemInfo | null>(null)
@@ -43,6 +44,7 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
           <Toggle checked={app.autoStart} onChange={(v) => setApp({ autoStart: v })} label="Start the active profile when basaltctl starts" />
           <Toggle checked={app.watchdog} onChange={(v) => setApp({ watchdog: v })} label="Restart Basalt when it crashes (up to 3 times in 10 minutes), with a notification" />
           <Toggle checked={app.checkAppUpdates} onChange={(v) => setApp({ checkAppUpdates: v })} label="Look for new basaltctl versions on GitHub when it starts (Updates shows a dot)" />
+          <Toggle checked={app.previewUpdates} onChange={(v) => setApp({ previewUpdates: v })} label={<>Include preview versions <span className="muted">· for testers: newer, less tested; the final version follows by itself</span></>} />
         </div>
       </Section>
 
@@ -75,6 +77,8 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
           {settings.lanKey ? <span className="muted small">A new key takes effect on the next start; clients need the new one.</span> : null}
         </div>
       </Section>
+
+      <DiagnosticsSection onReport={onReport} />
 
       <Section label="Settings file">
         <p className="lede">

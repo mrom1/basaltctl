@@ -84,13 +84,39 @@ const api: Api = {
   downloadAppUpdate: () => invoke(Channels.appUpdateDownload),
   restartToUpdate: () => invoke(Channels.appUpdateRestart),
 
+  diagStatus: () => invoke(Channels.diagStatus),
+  inspectDiagCode: (code) => invoke(Channels.diagInspect, code),
+  enableDiag: (code) => invoke(Channels.diagEnable, code),
+  disableDiag: () => invoke(Channels.diagDisable),
+  diagSentText: () => invoke(Channels.diagSent),
+  logUi: (level, event, msg, data) => ipcRenderer.send(Channels.diagUiLog, level, event, msg, data),
+  buildReport: (input) => invoke(Channels.reportBuild, input),
+  saveReport: (report) => invoke(Channels.reportSave, report),
+  openReportIssue: (report) => invoke(Channels.reportIssue, report),
+  sendReport: (report) => invoke(Channels.reportSend, report),
+
   onServerState: (cb) => subscribe(Channels.serverState, cb),
   onServerLog: (cb) => subscribe(Channels.serverLog, cb),
   onGpuSample: (cb) => subscribe(Channels.gpuSample, cb),
   onTask: (cb) => subscribe(Channels.task, cb),
   onSettings: (cb) => subscribe(EventChannels.settingsChanged, cb),
   onMakeRoom: (cb) => subscribe(EventChannels.makeRoomChanged, cb),
-  onAppUpdate: (cb) => subscribe(EventChannels.appUpdate, cb)
+  onAppUpdate: (cb) => subscribe(EventChannels.appUpdate, cb),
+  onDiag: (cb) => subscribe(EventChannels.diagChanged, cb)
 }
+
+// Errors in the window go to the app's log (and, with diagnostics on, to the developer).
+const describe = (e: unknown): { msg: string; stack?: string } =>
+  e instanceof Error ? { msg: `${e.name}: ${e.message}`, stack: e.stack?.split('\n').slice(0, 8).join('\n') } : { msg: String(e) }
+// The preload is typed without the DOM library.
+const win = globalThis as unknown as { addEventListener<E>(type: string, cb: (ev: E) => void): void }
+win.addEventListener<{ error?: unknown; message?: string; filename?: string; lineno?: number }>('error', (ev) => {
+  const d = describe(ev.error ?? ev.message)
+  api.logUi('error', 'ui.error', d.msg, { stack: d.stack, source: `${ev.filename}:${ev.lineno}` })
+})
+win.addEventListener<{ reason?: unknown }>('unhandledrejection', (ev) => {
+  const d = describe(ev.reason)
+  api.logUi('error', 'ui.rejection', d.msg, { stack: d.stack })
+})
 
 contextBridge.exposeInMainWorld('api', api)

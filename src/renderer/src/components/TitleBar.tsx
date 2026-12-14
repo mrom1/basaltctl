@@ -24,11 +24,13 @@ interface Props {
   configured: boolean
   onTour(): void
   onSetup(): void
+  onReport(): void
 }
 
-export function TitleBar({ page, onPage, install, configured, onTour, onSetup }: Props): React.JSX.Element {
+export function TitleBar({ page, onPage, install, configured, onTour, onSetup, onReport }: Props): React.JSX.Element {
   const server = useApp((s) => s.server)
   const appUpdate = useApp((s) => s.appUpdate)
+  const diag = useApp((s) => s.diag)
   const [help, setHelp] = useState(false)
 
   useEffect(() => {
@@ -60,6 +62,11 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup }:
           {server.profileName && server.status !== 'stopped' ? <span className="muted"> · {server.profileName}</span> : null}
         </button>
       ) : null}
+      {diag?.on && diag.code ? (
+        <button className="diag-chip" onClick={() => onPage('settings')} title={`Detailed logs go to the developer (${diag.code.host}) as ${diag.code.name} until ${diag.code.exp}. Click to see or turn off.`}>
+          Diagnostics on
+        </button>
+      ) : null}
       <nav className="nav">
         {PAGES.map((p) => (
           <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'updates' && appUpdate?.newer ? `basaltctl ${appUpdate.latest?.version} is available` : undefined}>
@@ -75,6 +82,7 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup }:
             <button role="menuitem" onClick={() => pick(onTour)}>Show me around<span className="muted">a short tour of the pages</span></button>
             <button role="menuitem" onClick={() => pick(() => onPage('guide'))}>Guide<span className="muted">how everything works</span></button>
             <button role="menuitem" onClick={() => pick(onSetup)}>Run setup again<span className="muted">find or install Basalt, requirements, model</span></button>
+            <button role="menuitem" onClick={() => pick(onReport)}>Report a problem<span className="muted">collect what happened, see it, then send or save it</span></button>
           </div>
         ) : null}
       </div>

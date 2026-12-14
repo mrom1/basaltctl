@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AppUpdateCheck, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress } from '@shared/ipc'
+import type { AppUpdateCheck, DiagStatus, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 
 const MAX_LOG = 5000
@@ -20,9 +20,10 @@ export interface AppState {
   overlay: boolean
   /** The latest basaltctl update check (the automatic one after start, or the user's). */
   appUpdate: AppUpdateCheck | null
+  diag: DiagStatus | null
 }
 
-let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false }, overlay: false, appUpdate: null }
+let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false }, overlay: false, appUpdate: null, diag: null }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<AppState>): void {
@@ -97,7 +98,8 @@ export async function startStore(): Promise<void> {
   })
   api.onMakeRoom((makeRoom) => set({ makeRoom }))
   api.onAppUpdate((appUpdate) => set({ appUpdate }))
+  api.onDiag((diag) => set({ diag }))
 
-  const [settings, server, log, makeRoom] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState()])
-  set({ settings, server, log, makeRoom })
+  const [settings, server, log, makeRoom, diag] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState(), api.diagStatus()])
+  set({ settings, server, log, makeRoom, diag })
 }

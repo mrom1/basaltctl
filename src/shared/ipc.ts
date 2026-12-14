@@ -76,7 +76,18 @@ export const Channels = {
   runningPrograms: 'make-room:running-programs',
   appUpdateCheck: 'app-update:check',
   appUpdateDownload: 'app-update:download',
-  appUpdateRestart: 'app-update:restart'
+  appUpdateRestart: 'app-update:restart',
+
+  diagStatus: 'diag:status',
+  diagInspect: 'diag:inspect',
+  diagEnable: 'diag:enable',
+  diagDisable: 'diag:disable',
+  diagSent: 'diag:sent',
+  diagUiLog: 'diag:ui-log',
+  reportBuild: 'report:build',
+  reportSave: 'report:save',
+  reportIssue: 'report:issue',
+  reportSend: 'report:send'
 } as const
 
 /** A Basalt install found on this PC. */
@@ -404,6 +415,59 @@ export interface DownloadStatus {
   error: string | null
 }
 
+// ---- Diagnostics and problem reports ------------------------------------------------------
+
+/** What a diagnostics code does, shown before it is turned on. */
+export interface DiagCodeInfo {
+  /** Whose logs these are, e.g. a tester's name. */
+  name: string
+  dataset: string
+  /** Where the logs go, e.g. eu-central-1.aws.edge.axiom.co. */
+  host: string
+  apps: string[]
+  /** Last day it works, YYYY-MM-DD. */
+  exp: string
+  iat: string
+}
+
+export interface DiagSendStats {
+  queued: number
+  sent: number
+  dropped: number
+  lastSentAt: number | null
+  lastError: string | null
+  nextTryAt: number | null
+}
+
+export interface DiagStatus {
+  on: boolean
+  code: DiagCodeInfo | null
+  stats: DiagSendStats | null
+  /** Why diagnostics turned themselves off (code ended or revoked); null when the user did it or they never ran. */
+  offReason: string | null
+  /** The local log folder (every build keeps one). */
+  logDir: string
+  /** The local copy of everything sent. */
+  sentFile: string
+}
+
+export interface ProblemReportInput {
+  what: string
+  expected: string
+  contact: string
+}
+
+export interface ProblemReport {
+  /** Short id to quote, e.g. R-7K2F9Q. */
+  id: string
+  createdAt: number
+  fileName: string
+  /** The whole report, as it would be saved or sent (already filtered). */
+  text: string
+  /** A new GitHub issue with the summary filled in. */
+  issueUrl: string
+}
+
 /** The whole surface the renderer can reach, exposed as window.api by the preload. */
 export interface Api {
   appInfo(): Promise<AppInfo>
@@ -498,6 +562,25 @@ export interface Api {
   /** Quits (stopping Basalt), swaps in the downloaded exe and starts it, resuming a running profile. */
   restartToUpdate(): Promise<void>
 
+  diagStatus(): Promise<DiagStatus>
+  /** What a pasted code would do; rejects with the reason when the code is not accepted. */
+  inspectDiagCode(code: string): Promise<DiagCodeInfo>
+  enableDiag(code: string): Promise<DiagStatus>
+  /** Turns diagnostics off; what was not sent yet is deleted. */
+  disableDiag(): Promise<DiagStatus>
+  /** The last events that were sent, one JSON object per line. */
+  diagSentText(): Promise<string>
+  /** An event from the window (page changes, errors) for the log. */
+  logUi(level: 'info' | 'warn' | 'error', event: string, msg: string, data?: unknown): void
+  /** Collects a problem report (nothing leaves the PC). */
+  buildReport(input: ProblemReportInput): Promise<ProblemReport>
+  /** Saves it where the user picks; null when cancelled. */
+  saveReport(report: ProblemReport): Promise<string | null>
+  /** Saves it to Downloads, shows the file and opens a new GitHub issue to attach it to. Returns the file. */
+  openReportIssue(report: ProblemReport): Promise<string>
+  /** With diagnostics on: sends it with the logs. */
+  sendReport(report: ProblemReport): Promise<void>
+
   onServerState(cb: (state: ServerState) => void): () => void
   onServerLog(cb: (lines: LogLine[]) => void): () => void
   onGpuSample(cb: (samples: GpuSample[]) => void): () => void
@@ -506,10 +589,12 @@ export interface Api {
   onMakeRoom(cb: (m: MakeRoomState) => void): () => void
   /** The update check basaltctl makes by itself shortly after it starts. */
   onAppUpdate(cb: (u: AppUpdateCheck) => void): () => void
+  onDiag(cb: (s: DiagStatus) => void): () => void
 }
 
 export const EventChannels = {
   settingsChanged: 'settings:changed',
   makeRoomChanged: 'make-room:changed',
-  appUpdate: 'app-update:available'
+  appUpdate: 'app-update:available',
+  diagChanged: 'diag:changed'
 } as const

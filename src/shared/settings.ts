@@ -106,9 +106,11 @@ export const SettingsSchema = z.looseObject({
       /** The tour was shown once. */
       tourDone: z.boolean().default(false),
       /** Look for a newer basaltctl on GitHub shortly after starting. */
-      checkAppUpdates: z.boolean().default(true)
+      checkAppUpdates: z.boolean().default(true),
+      /** Also offer preview versions (GitHub pre-releases), for testers. */
+      previewUpdates: z.boolean().default(false)
     })
-    .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false, checkAppUpdates: true }),
+    .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false, checkAppUpdates: true, previewUpdates: false }),
   /** Make room: step aside for other GPU programs while they run. */
   makeRoom: z
     .looseObject({

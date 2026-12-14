@@ -14,7 +14,7 @@ Windows 10/11 x64 with an NVIDIA Blackwell GPU (RTX 50-series), as Basalt itself
 | **Updates** | New basaltctl versions from this repository's releases (download, verify, restart). Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
 | **Energy** | Power while Basalt runs, kWh and cost per day / week / month, energy per million tokens, and what the same tokens would cost at API prices. |
 | **Clients** | Ready-to-paste settings for Claude Code, Hermes and OpenAI-compatible clients, and a test request. |
-| **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key. |
+| **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key, preview versions, logs and diagnostics. |
 
 Plan and status: [PLAN.md](PLAN.md). What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
 
@@ -40,7 +40,15 @@ needs (configs per profile, models by default, `.venv`, portable Python, CUDA li
 
 **Updating basaltctl.** It looks for new releases here on start (Settings can turn that off); Updates downloads the
 new exe next to the old one, checks it against the SHA-256 GitHub publishes for the release file, and on restart
-swaps it in and starts again, with a running profile resumed.
+swaps it in and starts again, with a running profile resumed. Testers can include preview versions (GitHub
+pre-releases) in Settings; the final version follows them by itself.
+
+**Logs and privacy.** basaltctl keeps a log on this PC (`%APPDATA%\basaltctl\logs`) with keys, tokens, your user
+name in paths, e-mail and network addresses removed; prompts and replies are never logged. Nothing is sent anywhere
+unless you choose to: **Report a problem** (behind the **?**) collects a report, shows all of it, and then opens a
+GitHub issue to attach it to or saves it as a file. Testers can turn on **diagnostics** with a signed code from the
+developer: detailed logs then go to the developer's log store until the code ends or they turn it off, with a local
+copy of everything sent. Details, the event list and how codes work: [docs/diagnostics.md](docs/diagnostics.md).
 
 ## Develop
 
@@ -75,6 +83,10 @@ Dev runs keep Electron's own data in `%APPDATA%\basaltctl-dev`, apart from the i
 npm version patch --no-git-tag-version          # or minor / major; commit the bump on main
 powershell -ExecutionPolicy Bypass -File tools\release.ps1 [-NotesFile notes.md]
 ```
+
+A version with a suffix (`npm version 0.2.0-preview.1 --no-git-tag-version`) is published as a pre-release, offered
+only to copies with preview versions on. Diagnostics codes for testers: `node tools/diag-code.mjs` (see
+[docs/diagnostics.md](docs/diagnostics.md)).
 
 The script tests, builds `dist\basaltctl-<version>-portable.exe`, tags and pushes, and creates the GitHub release
 with the exe (`gh` must be logged in). Running copies pick it up from the release. The update path can be tried
