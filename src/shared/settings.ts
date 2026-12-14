@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // Loose objects keep keys this version does not know, so a settings file written by a newer
-// BasaltDeck survives being opened and saved by an older one. Every field has a default, so an
+// basaltctl survives being opened and saved by an older one. Every field has a default, so an
 // older file gains new fields on load.
 
 export const KV_FORMATS = ['fp16', 'int8', 'nvfp4', 'q4_0', 'k8v4', 'k8v5'] as const
@@ -87,7 +87,7 @@ export const SettingsSchema = z.looseObject({
       closeToTray: z.boolean().default(false),
       /** Restart Basalt when it exits on its own after it was ready. */
       watchdog: z.boolean().default(true),
-      /** Start the active profile when BasaltDeck starts. */
+      /** Start the active profile when basaltctl starts. */
       autoStart: z.boolean().default(false)
     })
     .default({ closeToTray: false, watchdog: true, autoStart: false }),
@@ -112,7 +112,7 @@ export const SettingsSchema = z.looseObject({
       extraFiles: z.array(z.string()).default([]),
       /** Pack path to its Hugging Face repo, for update checks. */
       repos: z.record(z.string(), z.string()).default({}),
-      /** Pack path to the SHA-256 the repo published, for packs BasaltDeck downloaded. */
+      /** Pack path to the SHA-256 the repo published, for packs basaltctl downloaded. */
       checksums: z.record(z.string(), z.string()).default({})
     })
     .default({ extraDirs: [], extraFiles: [], repos: {}, checksums: {} }),

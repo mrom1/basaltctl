@@ -1,5 +1,5 @@
-appId: dev.basaltdeck.app
-productName: BasaltDeck
+appId: dev.basaltctl.app
+productName: basaltctl
 asar: true
 files:
   - out/**/*
@@ -11,4 +11,4 @@ win:
   # Basalt's app mark (serve/web/mark.svg), 16-256 px; made by tools/make-icon.ps1.
   icon: resources/icon.ico
 portable:
-  artifactName: BasaltDeck-${version}-portable.exe
+  artifactName: basaltctl-${version}-portable.exe

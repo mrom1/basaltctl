@@ -91,7 +91,7 @@ export class ServerManager {
     if (profile.lan && !apiKey) return fail('Network access needs an API key: create one in Settings.')
 
     const other = await fetchHealth(profile.port, apiKey)
-    if (other) return fail(`Port ${profile.port} already serves a Basalt started outside BasaltDeck (${other.model ?? 'unknown model'}). Stop it first.`)
+    if (other) return fail(`Port ${profile.port} already serves a Basalt started outside basaltctl (${other.model ?? 'unknown model'}). Stop it first.`)
     if (!(await isPortFree(profile.port, profile.lan ? '0.0.0.0' : '127.0.0.1'))) {
       return fail(`Port ${profile.port} is used by another program. Pick another port in the profile.`)
     }
@@ -144,7 +144,7 @@ export class ServerManager {
   }
 
   /**
-   * Stops a Basalt this app did not start (left running by a crash of BasaltDeck, or started by
+   * Stops a Basalt this app did not start (left running by a crash of basaltctl, or started by
    * hand): the process listening on the port is Basalt's Python server; its parent is
    * `basalt.exe serve`, which also owns the engine. Only basalt.exe and python.exe are ended.
    */
@@ -163,7 +163,7 @@ export class ServerManager {
       root = parent
     }
     await killTree(root.pid)
-    this.setState({ ...IDLE, reason: 'stopped the Basalt started outside BasaltDeck' })
+    this.setState({ ...IDLE, reason: 'stopped the Basalt started outside basaltctl' })
     return this.getState()
   }
 
@@ -201,7 +201,7 @@ export class ServerManager {
 
   async dispose(): Promise<void> {
     this.stopExternalPoll()
-    await this.stop('BasaltDeck is closing')
+    await this.stop('basaltctl is closing')
   }
 
   private async writeConfig(basaltDir: string, profile: Profile, apiKey: string | null): Promise<string[]> {

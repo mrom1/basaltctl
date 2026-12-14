@@ -161,7 +161,7 @@ export interface CheckResult {
   label: string
   status: CheckStatus
   detail: string
-  /** A fix BasaltDeck can run, e.g. "install-venv". */
+  /** A fix basaltctl can run, e.g. "install-venv". */
   fix: string | null
   fixLabel: string | null
 }

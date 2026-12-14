@@ -7,7 +7,7 @@ import { useApp } from '../store'
 type Tab = 'page' | 'log' | 'runs' | 'vram'
 
 export const STATUS_TEXT: Record<ServerState['status'], string> = {
-  stopped: 'Stopped', starting: 'Starting', ready: 'Running', stopping: 'Stopping', failed: 'Failed', external: 'Running outside BasaltDeck'
+  stopped: 'Stopped', starting: 'Starting', ready: 'Running', stopping: 'Stopping', failed: 'Failed', external: 'Running outside basaltctl'
 }
 
 export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'checks') => void }): React.JSX.Element {
@@ -232,7 +232,7 @@ function RunsView(): React.JSX.Element {
   useEffect(() => {
     void window.api.serverRuns().then(setRuns)
   }, [server?.status])
-  if (!runs.length) return <div className="empty">No runs since BasaltDeck started.</div>
+  if (!runs.length) return <div className="empty">No runs since basaltctl started.</div>
   return (
     <div className="runs">
       {runs.map((r) => (

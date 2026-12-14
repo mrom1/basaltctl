@@ -1,4 +1,4 @@
-// Drives a running BasaltDeck over the Chrome DevTools Protocol, for end-to-end checks.
+// Drives a running basaltctl over the Chrome DevTools Protocol, for end-to-end checks.
 // Start the app with:  node_modules\electron\dist\electron.exe . --remote-debugging-port=9333
 //
 //   node tests/e2e/cdp.mjs eval "<js expression>"     evaluate in the app window (awaits promises), print JSON

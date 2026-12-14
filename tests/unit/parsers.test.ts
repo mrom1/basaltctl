@@ -23,7 +23,7 @@ describe('explainExit', () => {
 
   it("prefers Basalt's specific model error over its summary line (seen with an unknown flag)", () => {
     const lines = [
-      line("[server] error: model 'unbound': --config C:\\Apps\\basalt\\basaltdeck\\e2e-bad.json: --no-such-flag is not an engine flag"),
+      line("[server] error: model 'unbound': --config C:\\Apps\\basalt\\basaltctl\\e2e-bad.json: --no-such-flag is not an engine flag"),
       line('[server] error: no model passed its checks'),
       line('[server] stopped')
     ]

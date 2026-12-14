@@ -1,6 +1,6 @@
 {
-  "name": "basaltdeck",
-  "productName": "BasaltDeck",
+  "name": "basaltctl",
+  "productName": "basaltctl",
   "version": "0.1.0",
   "description": "A portable desktop manager for the Basalt local inference engine: profiles, start/stop, updates, energy.",
   "author": "mrom",

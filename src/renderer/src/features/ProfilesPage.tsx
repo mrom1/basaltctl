@@ -114,7 +114,7 @@ export function ProfilesPage(): React.JSX.Element {
                 ))}
               </div>
             ) : (
-              <p>Set the Basalt folder in Settings so BasaltDeck can find your .basalt files.</p>
+              <p>Set the Basalt folder in Settings so basaltctl can find your .basalt files.</p>
             )}
           </div>
         ) : null}

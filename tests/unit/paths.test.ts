@@ -3,26 +3,26 @@ import { describe, expect, it } from 'vitest'
 import { resolveSettingsPath, type PathInputs } from '../../src/main/paths'
 
 const base: PathInputs = {
-  argv: ['BasaltDeck.exe'],
+  argv: ['basaltctl.exe'],
   env: {},
   isPackaged: true,
-  execPath: join('C:', 'Temp', 'unpacked', 'BasaltDeck.exe'),
+  execPath: join('C:', 'Temp', 'unpacked', 'basaltctl.exe'),
   cwd: join('C:', 'work')
 }
 
 describe('resolveSettingsPath', () => {
   it('puts the file next to the portable exe, not in the temp folder it unpacks to', () => {
     const r = resolveSettingsPath({ ...base, env: { PORTABLE_EXECUTABLE_DIR: join('D:', 'Tools') } })
-    expect(r).toEqual({ path: join('D:', 'Tools', 'BasaltDeck.json'), portable: true })
+    expect(r).toEqual({ path: join('D:', 'Tools', 'basaltctl.json'), portable: true })
   })
 
   it('puts the file next to an unpacked packaged executable', () => {
-    expect(resolveSettingsPath(base)).toEqual({ path: join('C:', 'Temp', 'unpacked', 'BasaltDeck.json'), portable: false })
+    expect(resolveSettingsPath(base)).toEqual({ path: join('C:', 'Temp', 'unpacked', 'basaltctl.json'), portable: false })
   })
 
   it('uses .dev-data in the working directory for a dev run, even if the portable variable leaks in', () => {
     const r = resolveSettingsPath({ ...base, isPackaged: false, env: { PORTABLE_EXECUTABLE_DIR: 'D:\\Tools' } })
-    expect(r.path).toBe(join('C:', 'work', '.dev-data', 'BasaltDeck.json'))
+    expect(r.path).toBe(join('C:', 'work', '.dev-data', 'basaltctl.json'))
   })
 
   it('lets --settings= override everything', () => {

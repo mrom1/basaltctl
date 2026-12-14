@@ -1,4 +1,4 @@
-# BasaltDeck — plan
+# basaltctl — plan
 
 A portable Windows desktop app that manages the [Basalt](https://github.com/jesdga95/basalt) local inference
 engine: profiles per model and use, start/stop, Basalt updates, an energy and cost meter, and client setup.
@@ -6,10 +6,10 @@ engine: profiles per model and use, start/stop, Basalt updates, an energy and co
 ## Principles
 
 1. **One exe.** The user copies a single portable exe and nothing else. Settings are one JSON file next to the
-   exe (`BasaltDeck.json`); an exe cannot rewrite itself while it runs. History that grows (energy, stats) is
+   exe (`basaltctl.json`); an exe cannot rewrite itself while it runs. History that grows (energy, stats) is
    aggregated per hour so the file stays small. See `src/main/paths.ts`.
 2. **Don't rebuild Basalt's web UI.** Basalt's own page (console, slots, hardware, logs, requests monitor, chat,
-   benchmark, pricing) is thorough. BasaltDeck embeds it and only adds what the page cannot do because it exists
+   benchmark, pricing) is thorough. basaltctl embeds it and only adds what the page cannot do because it exists
    only while the server runs, or because it is outside the server (files, processes, updates, the machine).
 3. **Look like Basalt.** Tokens and fonts are copied from Basalt's `serve/web/app.css`
    (`src/renderer/src/styles/tokens.css`). Reference screenshots of the page: `docs/basalt-ui/`.
@@ -50,7 +50,7 @@ check, portable exe build.
 
 ### M1 — Profiles ✅
 - A profile is one Basalt model entry plus server settings; extra engine flags go through as given.
-- Each start writes a config for **one** profile to `<basalt>\basaltdeck\<profile id>.json` (Basalt refuses two
+- Each start writes a config for **one** profile to `<basalt>\basaltctl\<profile id>.json` (Basalt refuses two
   entries sharing a pack). The path is stable because Basalt keeps lifetime token totals next to the config.
 - UTF-8 without BOM. Starter profiles (Full speed, Gaming) per pack; import of existing v2 configs; live preview
   of the generated config.
@@ -60,7 +60,7 @@ check, portable exe build.
 - Failures explained in plain language from the exit code and the log (missing CUDA DLLs, refused config with
   Basalt's specific reason, out of memory, port in use, engine crash).
 - Basalt's page embedded when ready; console log; the last 5 runs with their logs; VRAM per program.
-- A Basalt the app did not start is detected ("running outside BasaltDeck"), shown, and can be stopped.
+- A Basalt the app did not start is detected ("running outside basaltctl"), shown, and can be stopped.
 - Closing the app stops the server.
 
 ### M3 — Startup checks ✅
@@ -70,7 +70,7 @@ fixes: create/update the `.venv`, download FFmpeg (BtbN shared build) into `bin`
 
 ### M4 — Basalt updates ✅
 Releases from GitHub with notes; install any release (newer or older); swap of the release's top-level items on
-one volume with undo on failure; `.venv`, `basaltdeck` and models never touched; previous version kept for
+one volume with undo on failure; `.venv`, `basaltctl` and models never touched; previous version kept for
 rollback (rollback is itself undoable); `pip install` when `requirements.txt` changed; warning flag when the pack
 format changelog changed. A running server is stopped and started again around it.
 
@@ -99,7 +99,6 @@ addresses when the profile allows network access.
 
 ## Next ideas
 - Render release notes as Markdown.
-- Rename the app (BasaltDeck is a working title).
 - Fullscreen-app detection for GPU handoff.
 - Per-profile energy split.
 

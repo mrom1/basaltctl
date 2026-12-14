@@ -34,7 +34,7 @@ export interface Services {
   warnings: string[]
 }
 
-const newKey = (): string => `bd-${randomBytes(24).toString('base64url')}`
+const newKey = (): string => `bctl-${randomBytes(24).toString('base64url')}`
 
 /** Runs a long job, reporting progress to the renderer as `task:progress` events. */
 async function runTask<T>(task: string, fn: (report: Report) => Promise<T>): Promise<T> {
@@ -72,7 +72,7 @@ export function registerIpc(svc: Services): void {
   /** Stops the server around a job that needs the GPU or the Basalt files, then restarts it. */
   const withServerStopped = async <T>(why: string, job: () => Promise<T>): Promise<T> => {
     const s = server.getState()
-    if (s.status === 'external') throw new Error('A Basalt started outside BasaltDeck is running. Stop it first.')
+    if (s.status === 'external') throw new Error('A Basalt started outside basaltctl is running. Stop it first.')
     const resume = server.isRunning() ? s.profileId : null
     if (resume) await server.stop(why)
     try {
@@ -252,7 +252,9 @@ export function registerIpc(svc: Services): void {
 
   // ---- Hugging Face downloads (Electron's net.fetch follows the system proxy settings)
   let download: AbortController | null = null
-  const fetchFn = (url: string, init?: RequestInit): Promise<Response> => net.fetch(url, init as RequestInit)
+  // no-store: net.fetch goes through Chromium's HTTP cache, which kept 401 MB of a short test
+  // download's ranges in AppData; a 44 GB model would be stored twice.
+  const fetchFn = (url: string, init?: RequestInit): Promise<Response> => net.fetch(url, { ...init, cache: 'no-store' } as RequestInit)
   ipcMain.handle(Channels.modelsLookup, async (_e, link: string): Promise<HfLookup> => {
     const parsed = parseHfLink(link)
     if (!parsed) throw new Error('That is not a Hugging Face model link. Paste e.g. https://huggingface.co/owner/name or owner/name.')

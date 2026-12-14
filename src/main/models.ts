@@ -6,10 +6,11 @@ import type { DownloadRequest, PackInfo, RemoteCheck, VerifyResult } from '@shar
 import type { Profile } from '@shared/settings'
 import type { Report } from './fixes'
 import { fileUrl, type Fetch } from './hf'
+import { LEGACY_BASALT_ITEMS } from './legacy'
 import { getJson, USER_AGENT } from './util/download'
 import { discardPartial, parallelDownload, partPath } from './util/parallelDownload'
 
-const SKIP = new Set(['.venv', 'node_modules', '.git', '.cache', 'serve', 'bin', 'docs', 'tools', 'data', 'basaltdeck', '.basaltdeck-update', '.basaltdeck-previous'])
+const SKIP = new Set(['.venv', 'node_modules', '.git', '.cache', 'serve', 'bin', 'docs', 'tools', 'data', 'basaltctl', '.basaltctl-update', '.basaltctl-previous', ...LEGACY_BASALT_ITEMS])
 const MAX_DEPTH = 4
 
 async function walk(dir: string, depth: number, out: string[]): Promise<void> {
@@ -92,7 +93,7 @@ export async function sha256File(path: string, onProgress: (done: number, total:
   return hash.digest('hex')
 }
 
-/** The SHA-256 a pack should have: from the `hf download` record, else from BasaltDeck's own download. */
+/** The SHA-256 a pack should have: from the `hf download` record, else from basaltctl's own download. */
 export async function expectedSha(path: string, checksums: Record<string, string>): Promise<string | null> {
   const own = Object.entries(checksums).find(([k]) => same(k, path))?.[1]
   return (await hfExpectedSha(path)) ?? own ?? null

@@ -29,7 +29,7 @@ export function TitleBar({ page, onPage, install, configured }: Props): React.JS
     <header className="titlebar">
       <div className="brand">
         <img src={mark} alt="" />
-        BasaltDeck
+        basaltctl
       </div>
       <span className="sep" />
       <InstallState install={install} configured={configured} />

@@ -5,7 +5,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { run } from './exec'
 
-export const USER_AGENT = 'BasaltDeck'
+export const USER_AGENT = 'basaltctl'
 
 /** Downloads url to path (via path.part, so a cut download never looks complete). */
 export async function download(

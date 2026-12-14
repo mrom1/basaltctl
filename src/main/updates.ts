@@ -3,15 +3,16 @@ import { join } from 'node:path'
 import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
 import type { Report } from './fixes'
 import { installVenv } from './fixes'
+import { LEGACY_BASALT_ITEMS } from './legacy'
 import { download, extractZip, getJson } from './util/download'
 
 const REPO = 'jesdga95/basalt'
-const WORK = '.basaltdeck-update'
-const PREVIOUS = '.basaltdeck-previous'
-const MANIFEST = 'basaltdeck-previous.json'
+const WORK = '.basaltctl-update'
+const PREVIOUS = '.basaltctl-previous'
+const MANIFEST = 'basaltctl-previous.json'
 
 /** Never moved by an update or a rollback, whatever a release contains. */
-const PROTECTED = new Set(['.venv', 'basaltdeck', WORK, PREVIOUS, '.git'])
+const PROTECTED = new Set(['.venv', 'basaltctl', WORK, PREVIOUS, '.git', ...LEGACY_BASALT_ITEMS])
 
 interface GhRelease {
   tag_name: string

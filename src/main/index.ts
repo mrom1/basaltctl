@@ -2,6 +2,7 @@ import { app, BrowserWindow, Notification } from 'electron'
 import { APP_ID } from '@shared/branding'
 import { Channels, EventChannels } from '@shared/ipc'
 import { EnergyMeter, mergeHours } from './energy'
+import { migrateBasaltFolder, migrateSettingsFile } from './legacy'
 import { MakeRoomWatcher } from './makeRoom'
 import { GpuSampler } from './gpu'
 import { registerIpc } from './ipc'
@@ -39,7 +40,12 @@ if (!app.requestSingleInstanceLock()) {
 
     const location = resolveSettingsPath({ argv: process.argv, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, cwd: process.cwd() })
     const store = new SettingsStore(location.path, (s) => broadcast(EventChannels.settingsChanged, s))
-    const warnings = await store.load()
+    // Carry over what the app left on disk while it was called BasaltDeck; a failure is a warning, not a stop.
+    const migrationWarnings: string[] = []
+    await migrateSettingsFile(location.path).catch((e: Error) => migrationWarnings.push(`Could not carry over the old settings file: ${e.message}`))
+    const warnings = [...migrationWarnings, ...(await store.load())]
+    const basaltDir = store.get().basaltDir
+    if (basaltDir) await migrateBasaltFolder(basaltDir).catch((e: Error) => warnings.push(`Could not rename the old basaltdeck folder in ${basaltDir}: ${e.message}`))
 
     let view: BasaltPageView | null = null
     let tray: AppTray | null = null
@@ -102,7 +108,7 @@ if (!app.requestSingleInstanceLock()) {
     server.startExternalPoll()
 
     const s = store.get()
-    if (s.app.autoStart && s.activeProfileId) void server.start(s.activeProfileId, 'started with BasaltDeck')
+    if (s.app.autoStart && s.activeProfileId) void server.start(s.activeProfileId, 'started with basaltctl')
 
     app.on('before-quit', (event) => {
       if (quitting) return

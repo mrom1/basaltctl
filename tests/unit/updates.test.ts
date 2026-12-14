@@ -40,14 +40,14 @@ describe('swapInstall and rollback', () => {
   const versionOf = (sub: string): Promise<string> => readFile(join(basalt, sub, 'v.txt'), 'utf8')
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'basaltdeck-upd-'))
+    dir = await mkdtemp(join(tmpdir(), 'basaltctl-upd-'))
     basalt = join(dir, 'basalt')
     await tree(basalt, '0.7.2', ['assets'])
     // What must survive: the venv, configs, models.
     await mkdir(join(basalt, '.venv'))
     await writeFile(join(basalt, '.venv', 'keep'), 'venv')
-    await mkdir(join(basalt, 'basaltdeck'))
-    await writeFile(join(basalt, 'basaltdeck', 'p.json'), '{}')
+    await mkdir(join(basalt, 'basaltctl'))
+    await writeFile(join(basalt, 'basaltctl', 'p.json'), '{}')
     await mkdir(join(basalt, 'models'))
     await writeFile(join(basalt, 'models', 'm.basalt'), 'weights')
   })
@@ -60,7 +60,7 @@ describe('swapInstall and rollback', () => {
 
     expect(await versionOf('bin')).toBe('0.7.3')
     expect(await readFile(join(basalt, '.venv', 'keep'), 'utf8')).toBe('venv')
-    expect(await readFile(join(basalt, 'basaltdeck', 'p.json'), 'utf8')).toBe('{}')
+    expect(await readFile(join(basalt, 'basaltctl', 'p.json'), 'utf8')).toBe('{}')
     expect(await readFile(join(basalt, 'models', 'm.basalt'), 'utf8')).toBe('weights')
     // "assets" belonged to the old release only; it moved out with it.
     expect((await readdir(basalt)).includes('assets')).toBe(false)
@@ -96,9 +96,9 @@ describe('swapInstall and rollback', () => {
 
   it('never moves the venv or configs even if a release names them', async () => {
     const src = join(dir, 'src')
-    await tree(src, '0.7.3', ['.venv', 'basaltdeck'])
+    await tree(src, '0.7.3', ['.venv', 'basaltctl'])
     await swapInstall(basalt, src, await readdir(src), ['bin'], '0.7.2')
     expect(await readFile(join(basalt, '.venv', 'keep'), 'utf8')).toBe('venv')
-    expect(await readFile(join(basalt, 'basaltdeck', 'p.json'), 'utf8')).toBe('{}')
+    expect(await readFile(join(basalt, 'basaltctl', 'p.json'), 'utf8')).toBe('{}')
   })
 })

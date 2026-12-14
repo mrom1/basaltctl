@@ -38,9 +38,9 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
 
       <Section label="Behaviour">
         <div className="stack">
-          <Toggle checked={app.closeToTray} onChange={(v) => setApp({ closeToTray: v })} label="Closing the window keeps BasaltDeck in the tray (Basalt keeps running)" />
+          <Toggle checked={app.closeToTray} onChange={(v) => setApp({ closeToTray: v })} label="Closing the window keeps basaltctl in the tray (Basalt keeps running)" />
           <Toggle checked={system?.loginItem ?? false} onChange={async (v) => setSystem(await window.api.setLoginItem(v))} label={<>Start with Windows, in the tray{system && !system.canSetLoginItem ? <span className="muted"> · only for the packaged exe</span> : null}</>} />
-          <Toggle checked={app.autoStart} onChange={(v) => setApp({ autoStart: v })} label="Start the active profile when BasaltDeck starts" />
+          <Toggle checked={app.autoStart} onChange={(v) => setApp({ autoStart: v })} label="Start the active profile when basaltctl starts" />
           <Toggle checked={app.watchdog} onChange={(v) => setApp({ watchdog: v })} label="Restart Basalt when it crashes (up to 3 times in 10 minutes), with a notification" />
         </div>
       </Section>
@@ -83,7 +83,7 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
       </Section>
 
       <Section label="Settings file">
-        <p className="lede">Everything BasaltDeck remembers is in this one file{info.portable ? ', next to the exe' : ''}. Copy the exe and this file to move BasaltDeck.</p>
+        <p className="lede">Everything basaltctl remembers is in this one file{info.portable ? ', next to the exe' : ''}. Copy the exe and this file to move basaltctl.</p>
         <div className="field">
           <span className="value">{info.settingsPath}</span>
           <Button kind="ghost" onClick={() => window.api.openPath(info.settingsPath.replace(/[\\/][^\\/]+$/, ''))}>Open folder</Button>

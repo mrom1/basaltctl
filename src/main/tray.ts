@@ -4,7 +4,7 @@ import type { ServerState } from '@shared/ipc'
 import { PRODUCT_NAME } from '@shared/branding'
 
 const LABEL: Record<ServerState['status'], string> = {
-  stopped: 'stopped', starting: 'starting', ready: 'running', stopping: 'stopping', failed: 'failed', external: 'running (outside BasaltDeck)'
+  stopped: 'stopped', starting: 'starting', ready: 'running', stopping: 'stopping', failed: 'failed', external: 'running (outside basaltctl)'
 }
 
 /** Basalt's app mark as a multi-size Windows icon, inside the app package. */

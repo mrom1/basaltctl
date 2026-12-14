@@ -9,8 +9,8 @@ let dir: string
 let file: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'basaltdeck-'))
-  file = join(dir, 'BasaltDeck.json')
+  dir = await mkdtemp(join(tmpdir(), 'basaltctl-'))
+  file = join(dir, 'basaltctl.json')
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
@@ -37,7 +37,7 @@ describe('SettingsStore', () => {
     const again = new SettingsStore(file)
     await again.load()
     expect(again.get().basaltDir).toBe('C:\\Apps\\basalt')
-    expect(await readdir(dir)).toEqual(['BasaltDeck.json'])
+    expect(await readdir(dir)).toEqual(['basaltctl.json'])
   })
 
   it('reads a file saved with a byte-order mark, as Notepad writes it', async () => {
@@ -62,7 +62,7 @@ describe('SettingsStore', () => {
 
     expect(store.get()).toEqual(DEFAULT_SETTINGS)
     expect(warnings).toHaveLength(1)
-    const aside = 'BasaltDeck.json.broken-2026-12-14T10-00-00-000Z'
+    const aside = 'basaltctl.json.broken-2026-12-14T10-00-00-000Z'
     expect(warnings[0]).toContain(aside)
     expect(await readdir(dir)).toEqual([aside])
     expect(await readFile(join(dir, aside), 'utf8')).toBe('{ not json')

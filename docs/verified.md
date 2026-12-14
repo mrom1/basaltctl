@@ -22,7 +22,7 @@ x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 Io
 - **JSON endpoints:** `/v1/status`, `/metrics` (JSON; Prometheus with `?format=prometheus`), `/slots`,
   `/v1/models`, `/api/state/stream` (SSE), `/api/logs/stream` (SSE).
 - **Energy:** Basalt exposes GPU power only live (`/metrics` `history.gpus[].power`, 60 s) and as
-  `basalt_gpu_power_watts`; nothing accumulates. BasaltDeck must sample and store it itself.
+  `basalt_gpu_power_watts`; nothing accumulates. basaltctl must sample and store it itself.
 - **`vram-elastic` is Flash-Next only**; for Qwen4 the VRAM reserve is fixed at start.
 - **`idle-sleep` is Linux only**; `idle-unload` works on Windows.
 
@@ -48,7 +48,7 @@ Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 → ~300–3
 - Electron 45's npm package has no install script; the binary comes from `node node_modules/electron/install.js`
   (npm 11 does not run it automatically here).
 - electron-builder needs an icon of at least 256×256; `resources/icon.png` is Basalt's SVG mark rendered at 512.
-- The portable exe runs from `%TEMP%\<random>\BasaltDeck.exe`; `PORTABLE_EXECUTABLE_DIR` names the real folder.
+- The portable exe runs from `%TEMP%\<random>\basaltctl.exe`; `PORTABLE_EXECUTABLE_DIR` names the real folder.
   Checked: settings were read from next to the exe.
 - Files read at run time (the tray icon) must be listed in `electron-builder.yml` `files`; `out/**` alone missed it.
 - PowerShell does not wait for a GUI-subsystem exe started with `&`, so a background "completed" for
@@ -72,7 +72,7 @@ whatever the user is doing.
 - **Refused config:** an unknown engine flag exits with code 2. Basalt prints the specific reason first
   (`error: model 'unbound': --config <path>: --no-such-flag is not an engine flag`) and then a summary
   (`error: no model passed its checks`); the app shows the specific one.
-- **Outside Basalt:** a Basalt started by hand is detected within 5 s as "running outside BasaltDeck". The port's
+- **Outside Basalt:** a Basalt started by hand is detected within 5 s as "running outside basaltctl". The port's
   listener (from `netstat -ano`) is the Python server, whose parent is `basalt.exe serve`; ending that tree stops it.
 - **Checks:** all pass on this machine; FFmpeg absent (info).
 - **Update / rollback** (on a scratch copy of the release files, never the real install): installing v0.7.2 over
@@ -99,9 +99,18 @@ whatever the user is doing.
 - A GGUF-only repository (e.g. `bartowski/Qwen_Qwen3-0.6B-GGUF`) is refused with an explanation.
 - Real download into a scratch folder: 8 connections reached 31 MB/s (the line's ~250 Mbit/s); pause and resume
   twice kept 212 MB then 331 MB, each resume continuing at the recorded byte.
+- Electron's `net.fetch` goes through Chromium's HTTP cache: a few seconds of test download left 401 MB in
+  `%APPDATA%\<app>\Cache`. Downloads now pass `cache: 'no-store'`; a 106 MB test download then added 0 MB there.
 - Earlier the same day the whole line delivered only ~3-6 MB/s: 3.7 MB/s on 1 connection, 3.1 MB/s on 8, and
   5.6 MB/s from Cloudflare's speed endpoint. So `hf download`'s slowness then was the line, not Hugging Face;
   parallel connections help only when one connection is the limit.
+
+## Rename to basaltctl (2026-12-14)
+
+The packaged build, started with `--hidden` (no window), carried over the real installation: `BasaltDeck.json` →
+`basaltctl.json` next to the exe, and `<basalt>\basaltdeck` → `<basalt>\basaltctl` with the profile config and
+its `.totals.json`. Electron's own folder is named after `productName` (`%APPDATA%\basaltctl`); the old
+`%APPDATA%\BasaltDeck` held only Chromium caches and was deleted.
 
 ## Windows facts
 

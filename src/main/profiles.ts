@@ -6,11 +6,11 @@ type Json = string | number | boolean
 /** Where a profile's Basalt config is written. Stable per profile, because Basalt keeps its
  *  lifetime token totals in `<config>.totals.json` next to the config. */
 export function configPathFor(basaltDir: string, profileId: string): string {
-  return join(basaltDir, 'basaltdeck', `${profileId}.json`)
+  return join(basaltDir, 'basaltctl', `${profileId}.json`)
 }
 
 export function apiKeyFileFor(basaltDir: string, profileId: string): string {
-  return join(basaltDir, 'basaltdeck', `${profileId}.key`)
+  return join(basaltDir, 'basaltctl', `${profileId}.key`)
 }
 
 /**
@@ -117,7 +117,7 @@ function num(v: unknown): number | undefined {
 /**
  * Profiles from an existing Basalt v2 config, one per model entry. Paths in a Basalt config are
  * relative to the config file. The engine block applies to every entry; an entry's own value wins.
- * Keys BasaltDeck has no field for are kept in `extra`.
+ * Keys basaltctl has no field for are kept in `extra`.
  */
 export function importBasaltConfig(raw: unknown, configDir: string, newId: () => string, nameHint: string): Profile[] {
   if (typeof raw !== 'object' || raw === null) throw new Error('not a JSON object')

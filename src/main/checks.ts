@@ -62,7 +62,7 @@ export interface CheckContext {
   settings: Settings
   profile: Profile | null
   gpu: GpuSample[]
-  /** The port BasaltDeck's own server holds now, if any. */
+  /** The port basaltctl's own server holds now, if any. */
   ownPort: number | null
 }
 
@@ -100,7 +100,7 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
     const cudaPath = process.env['CUDA_PATH']
     const hint = cudaPath && (await findDirWith([join(cudaPath, 'bin', 'x64'), join(cudaPath, 'bin')], CUDA_DLLS))
     out.push(result('cuda', 'CUDA 13 runtime', 'fail', hint
-      ? `Found in ${hint}, but that folder is not on PATH. Add it to PATH and restart BasaltDeck.`
+      ? `Found in ${hint}, but that folder is not on PATH. Add it to PATH and restart basaltctl.`
       : 'cudart64_13.dll / cublas64_13.dll not found. Install the CUDA 13 toolkit (or its runtime) and put its bin\\x64 on PATH.'))
   }
 
@@ -110,7 +110,7 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
   // Port.
   if (profile) {
     if (ctx.ownPort === profile.port) {
-      out.push(result('port', `Port ${profile.port}`, 'ok', "In use by BasaltDeck's running server."))
+      out.push(result('port', `Port ${profile.port}`, 'ok', "In use by basaltctl's running server."))
     } else {
       const free = await isPortFree(profile.port, profile.lan ? '0.0.0.0' : '127.0.0.1')
       out.push(free ? result('port', `Port ${profile.port}`, 'ok', 'Free.') : result('port', `Port ${profile.port}`, 'fail', 'Another program listens on it. Pick another port in the profile.'))

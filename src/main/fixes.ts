@@ -69,7 +69,7 @@ export async function installFfmpeg(dir: string, report: Report): Promise<void> 
   const asset = pickFfmpegAsset(release.assets)
   if (!asset) throw new Error('No FFmpeg 6-9 Windows x64 shared build found in BtbN/FFmpeg-Builds.')
 
-  const work = await mkdtemp(join(tmpdir(), 'basaltdeck-ffmpeg-'))
+  const work = await mkdtemp(join(tmpdir(), 'basaltctl-ffmpeg-'))
   try {
     const zip = join(work, asset.name)
     await download(asset.browser_download_url, zip, (got, total) =>
