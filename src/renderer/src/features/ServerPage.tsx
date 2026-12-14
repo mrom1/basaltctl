@@ -73,7 +73,24 @@ export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'ch
 
       <GpuStrip />
 
-      {server.status === 'failed' && server.error ? <div className="banner err">{server.error}</div> : null}
+      {(server.status === 'failed' || server.status === 'external') && server.error ? (
+        <div className="banner err">
+          {server.error}
+          {server.conflict?.freePort ? (() => {
+            const port = server.conflict.freePort
+            const profile = profiles.find((p) => p.id === server.profileId) ?? profiles.find((p) => p.id === profileId)
+            return profile ? (
+              <div className="row" style={{ marginTop: 10 }}>
+                <Button onClick={() => act(async () => {
+                  await window.api.saveProfile({ ...profile, port })
+                  await window.api.serverStart(profile.id)
+                })}>Use port {port} and start</Button>
+                <span className="muted small">Saves port {port} in "{profile.name}". Clients then need the new address (see Clients).</span>
+              </div>
+            ) : null
+          })() : null}
+        </div>
+      ) : null}
       {actionError ? <div className="banner err">{actionError}</div> : null}
       {server.reason && (server.status === 'stopped' || server.status === 'starting') ? <div className="banner">{server.status === 'stopped' ? 'Stopped' : 'Starting'}: {server.reason}</div> : null}
 

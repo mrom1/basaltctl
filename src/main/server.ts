@@ -2,13 +2,13 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { LogLine, RunRecord, ServerState } from '@shared/ipc'
+import type { LogLine, PortConflict, RunRecord, ServerState } from '@shared/ipc'
 import type { Profile, Settings } from '@shared/settings'
 import { basaltExe } from './basalt'
 import { explainExit } from './exitReasons'
 import { apiKeyFileFor, buildBasaltConfig, configPathFor, serializeConfig } from './profiles'
 import { killTree, lineSplitter } from './util/exec'
-import { fetchHealth, isPortFree, pidListeningOn, processInfo } from './util/net'
+import { fetchHealth, isPortFree, nextFreePort, pidListeningOn, portOwner, processInfo } from './util/net'
 
 const MAX_LINES = 5000
 const MAX_RUNS = 5
@@ -17,7 +17,7 @@ const WATCHDOG_MAX_RESTARTS = 3
 
 const IDLE: ServerState = {
   status: 'stopped', profileId: null, profileName: null, port: null, apiKey: null, pid: null,
-  startedAt: null, readyAt: null, loadPercent: null, exitCode: null, error: null, reason: null
+  startedAt: null, readyAt: null, loadPercent: null, exitCode: null, error: null, reason: null, conflict: null
 }
 
 export interface ServerDeps {
@@ -67,8 +67,22 @@ export class ServerManager {
 
     const settings = this.deps.getSettings()
     const profile = settings.profiles.find((p) => p.id === profileId)
-    const fail = (error: string): ServerState => {
-      this.setState({ ...IDLE, status: 'failed', profileId, profileName: profile?.name ?? null, error, reason })
+
+    // Every attempt is a run with its own console from here on, so a start that fails before Basalt
+    // runs (port taken, file missing) says why in the console and under previous runs too.
+    this.lines = []
+    this.run = { id: randomUUID(), profileName: profile?.name ?? 'unknown profile', startedAt: Date.now(), endedAt: null, exitCode: null, error: null, lines: [] }
+    this.runs = [this.run, ...this.runs].slice(0, MAX_RUNS)
+    this.setState({ ...IDLE, status: 'starting', profileId, profileName: profile?.name ?? null, port: profile?.port ?? null, startedAt: Date.now(), reason })
+    if (profile) this.appLine(`Checking before starting "${profile.name}" on port ${profile.port}`)
+
+    const fail = (error: string, conflict: PortConflict | null = null): ServerState => {
+      this.appLine(`Could not start: ${error}`)
+      if (this.run) {
+        this.run.endedAt = Date.now()
+        this.run.error = error
+      }
+      this.setState({ ...IDLE, status: 'failed', profileId, profileName: profile?.name ?? null, port: profile?.port ?? null, error, reason, conflict })
       this.startExternalPoll()
       return this.getState()
     }
@@ -90,17 +104,20 @@ export class ServerManager {
     const apiKey = profile.lan ? settings.lanKey : null
     if (profile.lan && !apiKey) return fail('Network access needs an API key: create one in Settings.')
 
+    const host = profile.lan ? '0.0.0.0' : '127.0.0.1'
     const other = await fetchHealth(profile.port, apiKey)
-    if (other) return fail(`Port ${profile.port} already serves a Basalt started outside basaltctl (${other.model ?? 'unknown model'}). Stop it first.`)
-    if (!(await isPortFree(profile.port, profile.lan ? '0.0.0.0' : '127.0.0.1'))) {
-      return fail(`Port ${profile.port} is used by another program. Pick another port in the profile.`)
+    if (other || !(await isPortFree(profile.port, host))) {
+      const owner = await portOwner(profile.port)
+      const freePort = await nextFreePort(profile.port, host)
+      const by = owner.program ? `${owner.program} (pid ${owner.pid}${owner.parent ? `, started by ${owner.parent}` : ''})` : 'another program'
+      const way = freePort ? ` Stop that program, or use port ${freePort} instead.` : ' Stop that program, or pick another port in the profile.'
+      const error = other
+        ? `Port ${profile.port} already serves a Basalt started outside basaltctl (${other.model ?? 'unknown model'}, ${by}). Stop it first${freePort ? `, or use port ${freePort} instead` : ''}.`
+        : `Port ${profile.port} is in use by ${by}.${way}`
+      return fail(error, { port: profile.port, ...owner, basalt: !!other, freePort })
     }
 
     const args = await this.writeConfig(settings.basaltDir, profile, apiKey)
-
-    this.lines = []
-    this.run = { id: randomUUID(), profileName: profile.name, startedAt: Date.now(), endedAt: null, exitCode: null, error: null, lines: [] }
-    this.runs = [this.run, ...this.runs].slice(0, MAX_RUNS)
     this.intentionalStop = false
 
     this.appLine(`Starting "${profile.name}" on port ${profile.port}: basalt.exe ${args.join(' ')}`)
@@ -185,7 +202,12 @@ export class ServerManager {
       const health = await fetchHealth(port, key)
       if (this.isRunning()) return
       if (health && this.state.status !== 'external') {
-        this.setState({ ...IDLE, status: 'external', port, apiKey: key, profileName: health.model ?? null, readyAt: health.loaded ? Date.now() : null })
+        // A start that just failed because of this Basalt keeps saying so.
+        const failedHere = this.state.status === 'failed' && this.state.conflict?.port === port
+        this.setState({
+          ...IDLE, status: 'external', port, apiKey: key, profileName: health.model ?? null, readyAt: health.loaded ? Date.now() : null,
+          error: failedHere ? this.state.error : null, conflict: failedHere ? this.state.conflict : null
+        })
       } else if (!health && this.state.status === 'external') {
         this.setState({ ...IDLE })
       }

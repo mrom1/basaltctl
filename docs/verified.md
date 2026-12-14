@@ -188,6 +188,16 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
   are dropped. Counter names are English; a localized Windows names them differently.
 - `GET /metrics` `totals` (`requests`, `prompt`, `written`) persist across restarts in `<config>.totals.json`.
 
+## Port already taken (2026-12-14)
+
+Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test ports 18190/18191:
+
+- A Node server listening on 127.0.0.1:18190: the start failed at once with "Port 18190 is in use by node.exe
+  (pid …, started by powershell.exe). Stop that program, or use port 18191 instead." in the banner and the console
+  (which used to stay empty), and as a previous run. "Use port 18191 and start" saved the port and started.
+- A server answering `/health` like Basalt on 18191: the start failed naming it; a few seconds later the status
+  became "Running outside basaltctl" and the reason stayed (it used to vanish at that moment).
+
 ## Diagnostics (2026-12-14, Axiom free plan, EU)
 
 - Ingest: `POST https://eu-central-1.aws.edge.axiom.co/v1/ingest/<dataset>?timestamp-field=_time` with

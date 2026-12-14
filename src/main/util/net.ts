@@ -39,6 +39,23 @@ export function isPortFree(port: number, host: string): Promise<boolean> {
   })
 }
 
+/** The next free port after `port` (up to 50 further), or null. */
+export async function nextFreePort(port: number, host: string): Promise<number | null> {
+  for (let p = port + 1; p <= Math.min(65535, port + 50); p++) {
+    if (await isPortFree(p, host)) return p
+  }
+  return null
+}
+
+/** What listens on a port: the process and the one that started it, as far as Windows tells. */
+export async function portOwner(port: number): Promise<{ pid: number | null; program: string | null; parent: string | null }> {
+  const pid = await pidListeningOn(port).catch(() => null)
+  if (!pid) return { pid: null, program: null, parent: null }
+  const info = await processInfo(pid).catch(() => null)
+  const parent = info ? await processInfo(info.parentPid).catch(() => null) : null
+  return { pid, program: info?.name ?? null, parent: parent?.name ?? null }
+}
+
 export interface Health {
   service?: string
   loaded?: boolean

@@ -148,6 +148,21 @@ export interface ServerState {
   error: string | null
   /** Why the server is stopping or restarting, when it was not the user (make room, watchdog). */
   reason: string | null
+  /** The start failed because the profile's port is taken: by what, so the page can offer a way out. */
+  conflict: PortConflict | null
+}
+
+export interface PortConflict {
+  port: number
+  /** The process listening on the port, when Windows tells. */
+  pid: number | null
+  /** Its program, e.g. "node.exe", and what started it, e.g. "cmd.exe". */
+  program: string | null
+  parent: string | null
+  /** It is a Basalt (answers /health): "Stop it" ends it. */
+  basalt: boolean
+  /** A free port nearby to use instead, when one was found. */
+  freePort: number | null
 }
 
 export interface LogLine {
