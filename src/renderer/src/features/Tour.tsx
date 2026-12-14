@@ -17,7 +17,7 @@ const STEPS: TourStep[] = [
   { page: 'models', nav: 'Models', title: 'Models', text: 'Your .basalt files. Add one from a Hugging Face link (a fast, resumable download, checked against the repository\'s checksum), add a single file or a whole folder, verify files and check for newer versions.' },
   { page: 'checks', nav: 'Checks', title: 'Checks', text: 'Everything Basalt needs on this PC: GPU and driver, CUDA libraries, Python, the port. Most problems have a fix button.' },
   { page: 'updates', nav: 'Updates', title: 'Updates', text: 'New Basalt releases with their notes. Updating keeps your Python environment, profiles and models, and the previous version stays for a one-click rollback.' },
-  { page: 'energy', nav: 'Energy', title: 'Energy', text: 'What Basalt costs in electricity, per day and month, and what the same tokens would cost from a paid API. Set your price per kWh at the bottom.' },
+  { page: 'energy', nav: 'Energy', title: 'Energy', text: 'What Basalt costs in electricity, and what the same tokens would cost from a paid API. The history chart zooms in: click a month for its days, a day for its hours. Set your price per kWh at the bottom.' },
   { page: 'clients', nav: 'Clients', title: 'Clients', text: 'Settings to paste into Claude Code, Hermes or any OpenAI-compatible tool, and a test button that sends one request.' },
   { page: 'settings', nav: 'Settings', title: 'Settings', text: `The Basalt folder, tray and autostart, crash restarts, ${HANDOFF} (Basalt steps aside while a game or Unreal runs) and network access.` }
 ]
