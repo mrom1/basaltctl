@@ -250,10 +250,6 @@ input[type="number"].input { width: 150px; }
 .hero-num { font: 500 56px/1 var(--font-mono); letter-spacing: -.04em; color: var(--fg); }
 .hero-num.live { color: var(--ember-hot); }
 .hero-num .unit { font-size: 14px; }
-.bars { display: flex; align-items: flex-end; gap: 0; max-width: 1100px; border-bottom: 1px solid var(--line); }
-.bar-col { height: 100%; display: flex; align-items: flex-end; padding: 0 2px; }
-.bar-v { width: 100%; background: var(--ember); border-radius: 2px 2px 0 0; min-height: 1px; }
-.bars-axis { display: flex; justify-content: space-between; max-width: 1100px; margin-top: 6px; }
 
 /* ---- GPU handoff program picker ---- */
 .picker { max-width: 860px; }
@@ -340,6 +336,39 @@ input[type="number"].input { width: 150px; }
 .guide-dl { display: grid; grid-template-columns: 180px 1fr; gap: 10px 24px; max-width: 900px; margin: 14px 0; }
 .guide-dl dt { color: var(--fg); font-weight: 550; }
 .guide-dl dd { margin: 0; color: var(--fg-2); }
+
+/* ---- Energy chart ---- */
+.section-head .tabs { margin: 0; border: 0; gap: 20px; }
+.section-head .tabs button { padding-bottom: 4px; font-size: 13.5px; }
+.echart-nav { display: flex; align-items: flex-end; gap: 32px; flex-wrap: wrap; max-width: 1100px; border-bottom: 1px solid var(--line); margin: 0 0 16px; }
+.echart-nav .tabs { border: 0; margin: 0; }
+.echart-path { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; font-size: 14px; color: var(--fg-3); }
+.echart-path b { color: var(--fg); font-weight: 600; }
+.echart-step { display: inline-flex; gap: 14px; margin-left: 14px; }
+.echart-step .link { font-size: 18px; line-height: 1; padding: 0 4px; }
+.echart-step .link:disabled { color: var(--fg-3); opacity: .4; cursor: default; text-decoration: none; }
+.echart { max-width: 1100px; }
+.echart-readout { min-height: 20px; margin: 0 0 12px 56px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.echart-plot { display: grid; grid-template-columns: 56px 1fr; height: 200px; }
+.echart-y { position: relative; font-size: 11px; color: var(--fg-3); }
+.echart-y span { position: absolute; right: 10px; transform: translateY(50%); white-space: nowrap; }
+.echart-y .echart-unit { top: -22px; bottom: auto !important; transform: none; right: auto; left: 0; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.echart-area { position: relative; }
+.echart-grid { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
+.echart-grid.base { border-top: 1px solid var(--basalt-700); }
+.echart-bars { position: absolute; inset: 0; display: flex; align-items: stretch; }
+.echart-col { flex: 1; min-width: 0; display: flex; align-items: flex-end; background: none; border: 0; padding: 0 2px; cursor: default; border-radius: 3px 3px 0 0; }
+.echart-col.drill { cursor: pointer; }
+.echart-col.on { background: rgba(255, 255, 255, .035); }
+.echart-bar { display: block; width: 100%; background: var(--ember-deep); border-radius: 2px 2px 0 0; min-height: 0; transition: height .2s; }
+.echart-col.now .echart-bar { background: var(--ember); }
+.echart-col.on .echart-bar { background: var(--ember-hot); }
+.echart-x { display: flex; margin-left: 56px; margin-top: 6px; font-size: 11px; color: var(--fg-3); }
+.echart-x span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; }
+.echart-x span.now { color: var(--accent); }
+.echart-table { margin-top: 22px; }
+.echart-table tr.clickable { cursor: pointer; }
+.echart-table tr.clickable:hover td { background: var(--surface); }
 
 /* ---- Diagnostics and problem reports ---- */
 .diag-chip {

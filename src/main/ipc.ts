@@ -310,6 +310,7 @@ export function registerIpc(svc: Services): IpcHandle {
 
   // ---- Energy
   handle(Channels.energySummary, () => meter.summary())
+  handle(Channels.energyHours, (_e, since: string) => meter.hours(String(since)))
   handle(Channels.energyReset, async () => {
     meter.clearPending()
     return store.update({ energyHours: [] })

@@ -61,15 +61,6 @@ export function summarize(hours: EnergyHour[], now: Date, prices: Prices, liveWa
     }
   }
 
-  const days: EnergySummary['days'] = []
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(now)
-    d.setDate(now.getDate() - i)
-    const key = day(d)
-    const hs = hours.filter((h) => h.hour.startsWith(key))
-    days.push({ day: key, kwh: hs.reduce((s, h) => s + h.gpuWh + h.restWh, 0) / 1000, outputTokens: hs.reduce((s, h) => s + h.outputTokens, 0) })
-  }
-
   const all = period('All time', () => true)
   return {
     currency: prices.currency,
@@ -79,7 +70,6 @@ export function summarize(hours: EnergyHour[], now: Date, prices: Prices, liveWa
       period('This month', (h) => h.hour.startsWith(month)),
       all
     ],
-    days,
     // Idle time dominates until real work has been done; a figure from a handful of tokens means nothing.
     whPerMillion: all.outputTokens >= MIN_TOKENS_FOR_RATE ? ((all.kwh * 1000) / all.outputTokens) * 1e6 : null,
     liveWatts
@@ -153,6 +143,11 @@ export class EnergyMeter {
   summary(): EnergySummary {
     const s = this.deps.getSettings()
     return summarize(mergeHours(s.energyHours, this.pending), new Date(), s.energy, this.liveWatts)
+  }
+
+  /** The hourly records from `since` (an hour, day or month key) on, including what is not yet written. */
+  hours(since: string): EnergyHour[] {
+    return mergeHours(this.deps.getSettings().energyHours, this.pending).filter((h) => h.hour >= since)
   }
 
   /** Forgets what is not yet written (after the user resets the history). */

@@ -1,8 +1,107 @@
 import { useEffect, useState } from 'react'
+import { avgWatts, buckets as toBuckets, dayKey, monthKey, parents, sinceKey, step, viewTitle, type Metric, type View } from '@shared/energyView'
 import type { EnergySummary } from '@shared/ipc'
-import { Bars } from '../components/Sparkline'
-import { Button, Field, formatNumber, formatTokens, NumberInput, Section, TextInput } from '../components/ui'
+import type { EnergyHour } from '@shared/settings'
+import { EnergyChart } from '../components/EnergyChart'
+import { Button, Field, formatNumber, formatTokens, NumberInput, Section, Tabs, TextInput } from '../components/ui'
 import { useApp } from '../store'
+
+const METRICS: { id: Metric; label: string }[] = [
+  { id: 'energy', label: 'Energy' },
+  { id: 'cost', label: 'Cost' },
+  { id: 'tokens', label: 'Tokens' },
+  { id: 'time', label: 'Running time' }
+]
+
+const sameView = (a: View, b: View): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** The chart over time: 30 days or 12 months, a month's days, a day's hours; with a table of the same. */
+function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: string }): React.JSX.Element {
+  const [view, setView] = useState<View>({ kind: 'recent' })
+  // Which of the two overviews the user came from, for the way back.
+  const [origin, setOrigin] = useState<'recent' | 'year'>('recent')
+  const show = (v: View): void => {
+    if (v.kind === 'recent' || v.kind === 'year') setOrigin(v.kind)
+    else if (v.kind === 'month') setOrigin('year')
+    setView(v)
+  }
+  const [metric, setMetric] = useState<Metric>('energy')
+  const [hours, setHours] = useState<EnergyHour[] | null>(null)
+  const now = new Date()
+  const since = sinceKey(view, now)
+
+  useEffect(() => {
+    let live = true
+    const load = (): void => void window.api.energyHours(since).then((h) => live && setHours(h))
+    load()
+    const t = setInterval(load, 10_000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [since])
+
+  const list = hours ? toBuckets(hours, view, now) : []
+  const currentKey = view.kind === 'year' ? monthKey(now) : view.kind === 'day' ? `${dayKey(now)}T${String(now.getHours()).padStart(2, '0')}` : dayKey(now)
+  const used = list.filter((b) => b.seconds > 0 || b.outputTokens > 0)
+  const prev = step(view, -1, now)
+  const next = step(view, 1, now)
+  const money = (v: number): string => `${formatNumber(v, 2)} ${currency}`
+
+  return (
+    <Section label="History" aside={<Tabs value={metric} tabs={METRICS} onChange={setMetric} />}>
+      <div className="echart-nav">
+        <Tabs value={origin} tabs={[{ id: 'recent', label: 'Last 30 days' }, { id: 'year', label: '12 months' }]} onChange={(id) => show({ kind: id })} />
+        {view.kind === 'month' || view.kind === 'day' ? (
+          <div className="echart-path">
+            {parents(view, origin).map((p) => (
+              <span key={JSON.stringify(p)}><button className="link" onClick={() => show(p)}>{viewTitle(p)}</button> › </span>
+            ))}
+            <b>{viewTitle(view)}</b>
+            <span className="echart-step">
+              <button className="link" disabled={!prev} onClick={() => prev && setView(prev)} aria-label="Previous">‹</button>
+              <button className="link" disabled={!next} onClick={() => next && setView(next)} aria-label="Next">›</button>
+            </span>
+          </div>
+        ) : null}
+      </div>
+      {hours === null ? <div className="muted">Loading…</div> : (
+        <EnergyChart buckets={list} metric={metric} pricePerKwh={pricePerKwh} currency={currency} currentKey={currentKey} onDrill={show} />
+      )}
+      {hours !== null && used.length ? (
+        <table className="table echart-table">
+          <thead>
+            <tr>
+              <th>{view.kind === 'year' ? 'Month' : view.kind === 'day' ? 'Hour' : 'Day'}</th>
+              <th className="num">Running</th><th className="num">Energy</th><th className="num">Electricity</th><th className="num">Avg power</th>
+              <th className="num">Prompt</th><th className="num">Written</th><th className="num">Requests</th><th className="num" title="Energy per 1,000 written tokens">Wh / 1k tokens</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...used].reverse().map((b) => {
+              const w = avgWatts(b)
+              return (
+                <tr key={b.key} className={b.drill ? 'clickable' : undefined} onClick={() => b.drill && show(b.drill)} title={b.drill ? 'Show in detail' : undefined}>
+                  <td>{b.title}</td>
+                  <td className="num mono">{formatNumber(b.seconds / 3600, 1)} h</td>
+                  <td className="num mono">{formatNumber(b.wh / 1000, 2)} kWh</td>
+                  <td className="num mono accent">{money((b.wh / 1000) * pricePerKwh)}</td>
+                  <td className="num mono">{w === null ? '–' : `${Math.round(w)} W`}</td>
+                  <td className="num mono">{formatTokens(b.promptTokens)}</td>
+                  <td className="num mono">{formatTokens(b.outputTokens)}</td>
+                  <td className="num mono">{formatNumber(b.requests)}</td>
+                  <td className="num mono">{b.outputTokens ? formatNumber(b.wh / (b.outputTokens / 1000), 1) : '–'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      ) : hours !== null ? (
+        <div className="empty" style={{ marginTop: 14 }}>Basalt did not run {sameView(view, { kind: 'recent' }) ? 'in the last 30 days' : view.kind === 'year' ? 'in the last 12 months' : `in ${viewTitle(view)}`}.</div>
+      ) : null}
+    </Section>
+  )
+}
 
 export function EnergyPage(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
@@ -68,10 +167,8 @@ export function EnergyPage(): React.JSX.Element {
         </p>
       </Section>
 
-      <Section label="Last 30 days">
-        <Bars values={summary.days.map((d) => d.kwh)} labels={summary.days.map((d) => `${d.day}: ${d.kwh.toFixed(2)} kWh, ${formatTokens(d.outputTokens)} tokens`)} />
-        <div className="bars-axis mono small muted"><span>{summary.days[0]?.day}</span><span>{summary.days.at(-1)?.day}</span></div>
-      </Section>
+      <History pricePerKwh={e.pricePerKwh} currency={c} />
+
 
       <Section label="Prices">
         <div className="form">

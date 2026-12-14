@@ -27,8 +27,6 @@ describe('energy', () => {
     expect(month?.kwh).toBeCloseTo(1.0)
     expect(all?.kwh).toBeCloseTo(2.0)
     expect(s.whPerMillion).toBeCloseTo(1000) // 2 kWh over 2M output tokens
-    expect(s.days).toHaveLength(30)
-    expect(s.days.at(-1)).toMatchObject({ day: '2026-12-14', kwh: 0.4 })
   })
 
   it('takes the first totals reading as the baseline and survives a counter reset', () => {

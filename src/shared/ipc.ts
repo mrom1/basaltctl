@@ -1,4 +1,4 @@
-import type { BenchResult, Profile, Settings, SettingsPatch } from './settings'
+import type { BenchResult, EnergyHour, Profile, Settings, SettingsPatch } from './settings'
 
 export const Channels = {
   appInfo: 'app:info',
@@ -41,6 +41,7 @@ export const Channels = {
   updatesPrevious: 'updates:previous',
 
   energySummary: 'energy:summary',
+  energyHours: 'energy:hours',
   energyReset: 'energy:reset',
 
   clientsInfo: 'clients:info',
@@ -293,8 +294,6 @@ export interface EnergyPeriod {
 export interface EnergySummary {
   currency: string
   periods: EnergyPeriod[]
-  /** Last 30 days, oldest first. */
-  days: { day: string; kwh: number; outputTokens: number }[]
   /** Wh per million output tokens over everything recorded; null without tokens. */
   whPerMillion: number | null
   /** Current draw being counted: GPU + rest of system, W; null when Basalt is not running. */
@@ -508,6 +507,8 @@ export interface Api {
   previousInstall(): Promise<PreviousInstall | null>
 
   energySummary(): Promise<EnergySummary>
+  /** Hourly records from a key on ("YYYY-MM", "YYYY-MM-DD" or "YYYY-MM-DDTHH"), for the chart. */
+  energyHours(since: string): Promise<EnergyHour[]>
   resetEnergy(): Promise<Settings>
 
   clientsInfo(): Promise<ClientsInfo | null>

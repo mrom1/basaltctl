@@ -47,6 +47,7 @@ const api: Api = {
   previousInstall: () => invoke(Channels.updatesPrevious),
 
   energySummary: () => invoke(Channels.energySummary),
+  energyHours: (since) => invoke(Channels.energyHours, since),
   resetEnergy: () => invoke(Channels.energyReset),
 
   clientsInfo: () => invoke(Channels.clientsInfo),

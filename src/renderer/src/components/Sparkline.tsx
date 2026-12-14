@@ -11,18 +11,3 @@ export function Sparkline({ values, height = 36, width = 160 }: { values: number
     </svg>
   )
 }
-
-/** Vertical bars, oldest left, as Basalt's "tokens per request" chart. */
-export function Bars({ values, labels, height = 140 }: { values: number[]; labels?: string[]; height?: number }): React.JSX.Element {
-  const max = Math.max(...values, 1e-9)
-  const w = 100 / Math.max(values.length, 1)
-  return (
-    <div className="bars" style={{ height }}>
-      {values.map((v, i) => (
-        <div key={i} className="bar-col" style={{ width: `${w}%` }} title={labels?.[i]}>
-          <div className="bar-v" style={{ height: `${(v / max) * 100}%` }} />
-        </div>
-      ))}
-    </div>
-  )
-}
