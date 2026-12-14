@@ -1,0 +1,32 @@
+/* Basalt's web UI tokens, copied from Basalt's serve/web/app.css (v0.7.3) so the manager and
+   the page it embeds read as one product. Change them there first, then here. */
+
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url(../assets/fonts/geist-latin-wght.woff2) format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url(../assets/fonts/geist-mono-latin-wght.woff2) format("woff2"); }
+
+:root {
+  --basalt-950: #090B0D; --basalt-900: #0C0F12; --basalt-800: #12161A; --basalt-700: #1E252B; --basalt-500: #56616C; --basalt-300: #9AA4AD;
+  --ember: #F2662B; --ember-hot: #FFB547; --ember-deep: #B8401A;
+  --olivine: #A3B84B; --sulfur: #E9C341; --garnet: #D93A5B; --glass: #6E9CC9;
+
+  --font-sans: "Geist", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: var(--basalt-950);
+  --surface: var(--basalt-900);
+  --raised: var(--basalt-700);
+  --line: #1A2026;
+  --line-soft: #14191E;
+  --fg: #E9ECEE;
+  --fg-2: #A7B0B8;
+  --fg-3: #7E8993;
+  --accent: #FF7A3D;
+  --accent-line: rgba(255, 122, 61, .45);
+  --warn: var(--sulfur);
+  --err: var(--garnet);
+  --ok: var(--olivine);
+
+  --gut: 40px; --head: 48px; --foot: 36px;
+  /* Room the native minimize/maximize/close buttons take on the right of the title bar. */
+  --caption-buttons: 140px;
+}

@@ -1,0 +1,11 @@
+appId: dev.basaltdeck.app
+productName: BasaltDeck
+asar: true
+files:
+  - out/**/*
+  - package.json
+win:
+  target: [portable]
+  icon: resources/icon.png
+portable:
+  artifactName: BasaltDeck-${version}-portable.exe

@@ -1,0 +1,8 @@
+node_modules/
+out/
+dist/
+*.log
+*.tsbuildinfo
+
+# the settings file a dev run writes (a packaged exe writes it next to itself)
+.dev-data/

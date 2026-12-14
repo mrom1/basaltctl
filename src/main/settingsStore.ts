@@ -1,0 +1,63 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { DEFAULT_SETTINGS, SettingsSchema, type Settings, type SettingsPatch } from '@shared/settings'
+
+/**
+ * The single settings file. A missing file means defaults (nothing is written until the
+ * first change). A file that cannot be read as valid settings is moved aside, never
+ * overwritten, so a hand edit gone wrong is recoverable.
+ */
+export class SettingsStore {
+  private settings: Settings = structuredClone(DEFAULT_SETTINGS)
+
+  constructor(readonly path: string) {}
+
+  /** Loads the file and returns the problems met, for the UI to show. */
+  async load(now: Date = new Date()): Promise<string[]> {
+    let text: string
+    try {
+      text = await readFile(this.path, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      return [`Could not read ${this.path}: ${(error as Error).message}. Using defaults.`]
+    }
+
+    // Notepad and PowerShell 5.1 save UTF-8 with a byte-order mark; JSON.parse rejects it.
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
+
+    let problem: string
+    try {
+      const parsed = SettingsSchema.safeParse(JSON.parse(text))
+      if (parsed.success) {
+        this.settings = parsed.data
+        return []
+      }
+      problem = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')
+    } catch (error) {
+      problem = (error as Error).message
+    }
+
+    const aside = `${this.path}.broken-${now.toISOString().replace(/[:.]/g, '-')}`
+    await rename(this.path, aside)
+    return [`The settings file was not valid (${problem}). It was moved to ${aside} and defaults are in use.`]
+  }
+
+  get(): Settings {
+    return structuredClone(this.settings)
+  }
+
+  async update(patch: SettingsPatch): Promise<Settings> {
+    const next = SettingsSchema.parse({ ...this.settings, ...patch, version: 1 })
+    await this.write(next)
+    this.settings = next
+    return this.get()
+  }
+
+  /** Write-then-rename, so a crash mid-write leaves the old file intact. No BOM. */
+  private async write(settings: Settings): Promise<void> {
+    await mkdir(dirname(this.path), { recursive: true })
+    const tmp = `${this.path}.tmp`
+    await writeFile(tmp, `${JSON.stringify(settings, null, 2)}\n`, 'utf8')
+    await rename(tmp, this.path)
+  }
+}

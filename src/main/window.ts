@@ -1,0 +1,57 @@
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { BrowserWindow, shell } from 'electron'
+import { PRODUCT_NAME } from '@shared/branding'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+
+// Basalt's web UI ground (--basalt-950) and dimmest text, so the native caption buttons
+// sit on the same black as the page.
+const GROUND = '#090B0D'
+const CAPTION_SYMBOLS = '#7E8993'
+export const TITLE_BAR_HEIGHT = 48
+
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'"
+
+export function createMainWindow(devUrl: string | undefined): BrowserWindow {
+  const window = new BrowserWindow({
+    title: PRODUCT_NAME,
+    width: 1440,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 640,
+    show: false,
+    backgroundColor: GROUND,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: GROUND, symbolColor: CAPTION_SYMBOLS, height: TITLE_BAR_HEIGHT },
+    webPreferences: {
+      preload: join(here, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false
+    }
+  })
+
+  window.once('ready-to-show', () => window.show())
+
+  // The dev server injects inline scripts for hot reload, so the policy is for packaged builds.
+  if (!devUrl) {
+    window.webContents.session.webRequest.onHeadersReceived((details, callback) => {
+      callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [CSP] } })
+    })
+  }
+
+  // Links open in the default browser; the app's own page never navigates away.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+
+  if (devUrl) void window.loadURL(devUrl)
+  else void window.loadFile(join(here, '../renderer/index.html'))
+
+  return window
+}

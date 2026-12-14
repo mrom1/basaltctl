@@ -1,0 +1,69 @@
+@import "./tokens.css";
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 14px/1.5 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+button { font: inherit; color: inherit; }
+
+.shell { display: grid; grid-template-rows: var(--head) 1fr var(--foot); height: 100%; }
+
+/* Title bar: Basalt's top bar layout, and the window's drag handle. */
+.titlebar {
+  display: flex; align-items: center; gap: 20px;
+  padding: 0 calc(var(--caption-buttons) + 16px) 0 20px;
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; letter-spacing: -.01em; }
+.brand img { width: 22px; height: 22px; }
+.titlebar .sep { width: 1px; height: 20px; background: var(--line); }
+.install { font-size: 13px; color: var(--fg); }
+.install .state { color: var(--fg-3); }
+.install .state.ok { color: var(--ok); }
+.install .state.err { color: var(--err); }
+.nav { margin-left: auto; display: flex; gap: 22px; -webkit-app-region: no-drag; }
+.nav button {
+  background: none; border: 0; padding: 4px 0; cursor: pointer;
+  color: var(--fg-3); font-size: 14px;
+}
+.nav button:hover { color: var(--fg-2); }
+.nav button[aria-current="page"] { color: var(--fg); font-weight: 600; }
+
+.page { overflow: auto; padding: 36px var(--gut); }
+
+/* Section labels as on Basalt's console: small, uppercase, spaced mono. */
+.label { font: 500 12px/1 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-2); margin: 0 0 12px; }
+.muted { color: var(--fg-3); }
+.mono { font-family: var(--font-mono); }
+.lede { color: var(--fg-2); max-width: 640px; margin: 0 0 28px; }
+.section { padding: 0 0 28px; margin: 0 0 28px; border-bottom: 1px solid var(--line-soft); max-width: 900px; }
+
+.field { display: flex; align-items: center; gap: 16px; }
+.field .value { font-family: var(--font-mono); font-size: 13px; user-select: text; }
+.note { font: 12.5px/1.5 var(--font-mono); margin-top: 10px; }
+.note.ok { color: var(--ok); }
+.note.err { color: var(--err); }
+.note.warn { color: var(--warn); }
+
+/* The outlined accent button, as Basalt's "Share". */
+.btn {
+  background: transparent; border: 1px solid var(--accent-line); color: var(--accent);
+  border-radius: 6px; padding: 5px 14px; font-size: 13.5px; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.banner { border-left: 2px solid var(--warn); padding: 8px 14px; margin: 0 0 28px; color: var(--fg-2); font-size: 13px; max-width: 900px; user-select: text; }
+
+.statusbar {
+  display: flex; align-items: center; gap: 24px; padding: 0 var(--gut);
+  border-top: 1px solid var(--line);
+  font: 12.5px/1 var(--font-mono); color: var(--fg-3);
+  white-space: nowrap; overflow: hidden;
+}
+.statusbar .right { margin-left: auto; }
