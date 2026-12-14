@@ -1,11 +1,15 @@
 import type { BasaltInstall } from '@shared/ipc'
 import mark from '../assets/basalt-mark.svg'
+import { STATUS_TEXT } from '../features/ServerPage'
+import { useApp } from '../store'
 
-export type PageId = 'server' | 'profiles' | 'updates' | 'energy' | 'clients' | 'settings'
+export type PageId = 'server' | 'profiles' | 'models' | 'checks' | 'updates' | 'energy' | 'clients' | 'settings'
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: 'server', label: 'Server' },
   { id: 'profiles', label: 'Profiles' },
+  { id: 'models', label: 'Models' },
+  { id: 'checks', label: 'Checks' },
   { id: 'updates', label: 'Updates' },
   { id: 'energy', label: 'Energy' },
   { id: 'clients', label: 'Clients' },
@@ -20,6 +24,7 @@ interface Props {
 }
 
 export function TitleBar({ page, onPage, install, configured }: Props): React.JSX.Element {
+  const server = useApp((s) => s.server)
   return (
     <header className="titlebar">
       <div className="brand">
@@ -28,6 +33,14 @@ export function TitleBar({ page, onPage, install, configured }: Props): React.JS
       </div>
       <span className="sep" />
       <InstallState install={install} configured={configured} />
+      {server ? (
+        <button className="server-chip" onClick={() => onPage('server')}>
+          <span className={`dot ${server.status}`} />
+          {STATUS_TEXT[server.status]}
+          {server.status === 'starting' && server.loadPercent !== null ? ` ${Math.round(server.loadPercent)}%` : ''}
+          {server.profileName && server.status !== 'stopped' ? <span className="muted"> · {server.profileName}</span> : null}
+        </button>
+      ) : null}
       <nav className="nav">
         {PAGES.map((p) => (
           <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)}>

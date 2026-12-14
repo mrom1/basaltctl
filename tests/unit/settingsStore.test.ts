@@ -15,6 +15,13 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
 describe('SettingsStore', () => {
+  it('fills fields an older file lacks with their defaults', async () => {
+    await writeFile(file, JSON.stringify({ version: 1, basaltDir: 'C:\\b' }), 'utf8')
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.get()).toEqual({ ...DEFAULT_SETTINGS, basaltDir: 'C:\\b' })
+  })
+
   it('starts from defaults without writing anything when the file is missing', async () => {
     const store = new SettingsStore(file)
     expect(await store.load()).toEqual([])
@@ -41,11 +48,11 @@ describe('SettingsStore', () => {
   })
 
   it('keeps keys it does not know, so a newer version\'s settings survive a save', async () => {
-    await writeFile(file, JSON.stringify({ version: 1, basaltDir: null, profiles: [{ id: 'a' }] }), 'utf8')
+    await writeFile(file, JSON.stringify({ version: 1, basaltDir: null, futureThing: { a: 1 } }), 'utf8')
     const store = new SettingsStore(file)
     await store.load()
     await store.update({ basaltDir: 'C:\\y' })
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ version: 1, basaltDir: 'C:\\y', profiles: [{ id: 'a' }] })
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ version: 1, basaltDir: 'C:\\y', futureThing: { a: 1 } })
   })
 
   it('moves an invalid file aside instead of overwriting it, and says where', async () => {

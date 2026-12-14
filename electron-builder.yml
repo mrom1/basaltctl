@@ -4,6 +4,8 @@ asar: true
 files:
   - out/**/*
   - package.json
+  # The tray icon is read at run time.
+  - resources/icon.png
 win:
   target: [portable]
   icon: resources/icon.png

@@ -9,8 +9,13 @@ import { DEFAULT_SETTINGS, SettingsSchema, type Settings, type SettingsPatch } f
  */
 export class SettingsStore {
   private settings: Settings = structuredClone(DEFAULT_SETTINGS)
+  /** Writes run one after another, so a slow write never lands after a newer one. */
+  private queue: Promise<void> = Promise.resolve()
 
-  constructor(readonly path: string) {}
+  constructor(
+    readonly path: string,
+    private readonly onChange: (settings: Settings) => void = () => {}
+  ) {}
 
   /** Loads the file and returns the problems met, for the UI to show. */
   async load(now: Date = new Date()): Promise<string[]> {
@@ -47,9 +52,17 @@ export class SettingsStore {
   }
 
   async update(patch: SettingsPatch): Promise<Settings> {
-    const next = SettingsSchema.parse({ ...this.settings, ...patch, version: 1 })
-    await this.write(next)
+    return this.mutate((s) => ({ ...s, ...patch }))
+  }
+
+  /** Applies a change to a copy, validates it, then writes it. */
+  async mutate(change: (settings: Settings) => Settings): Promise<Settings> {
+    const next = SettingsSchema.parse({ ...change(this.get()), version: 1 })
     this.settings = next
+    const write = this.queue.then(() => this.write(next))
+    this.queue = write.catch(() => {})
+    await write
+    this.onChange(this.get())
     return this.get()
   }
 

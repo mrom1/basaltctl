@@ -1,37 +1,121 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Notification } from 'electron'
 import { APP_ID } from '@shared/branding'
+import { Channels, EventChannels } from '@shared/ipc'
+import { EnergyMeter, mergeHours } from './energy'
+import { GamingWatcher } from './gaming'
+import { GpuSampler } from './gpu'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
+import { ServerManager } from './server'
 import { SettingsStore } from './settingsStore'
+import { AppTray, attachCloseToTray } from './tray'
+import { broadcast } from './util/broadcast'
+import { BasaltPageView } from './view'
 import { createMainWindow } from './window'
 
 const devUrl = process.env['ELECTRON_RENDERER_URL']
+const startHidden = process.argv.includes('--hidden')
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows()
+  let window: BrowserWindow | null = null
+  let quitting = false
+
+  const showWindow = (): void => {
     if (!window) return
     if (window.isMinimized()) window.restore()
+    window.show()
     window.focus()
-  })
+  }
+  app.on('second-instance', showWindow)
+
+  const notify = (title: string, body: string): void => {
+    if (Notification.isSupported()) new Notification({ title, body }).show()
+  }
 
   app.whenReady().then(async () => {
     app.setAppUserModelId(APP_ID)
 
-    const location = resolveSettingsPath({
-      argv: process.argv,
-      env: process.env,
-      isPackaged: app.isPackaged,
-      execPath: process.execPath,
-      cwd: process.cwd()
-    })
-    const store = new SettingsStore(location.path)
+    const location = resolveSettingsPath({ argv: process.argv, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, cwd: process.cwd() })
+    const store = new SettingsStore(location.path, (s) => broadcast(EventChannels.settingsChanged, s))
     const warnings = await store.load()
 
-    registerIpc(store, location.portable, warnings)
-    createMainWindow(devUrl)
+    let view: BasaltPageView | null = null
+    let tray: AppTray | null = null
+
+    const server = new ServerManager({
+      getSettings: () => store.get(),
+      onState: (state) => {
+        broadcast(Channels.serverState, state)
+        const ready = state.status === 'ready' || state.status === 'external'
+        view?.setTarget(ready ? state.port : null, state.apiKey)
+        tray?.update(state)
+      },
+      onLog: (lines) => broadcast(Channels.serverLog, lines),
+      notify
+    })
+
+    const meter = new EnergyMeter({
+      getSettings: () => store.get(),
+      saveHours: async (hours) => {
+        await store.mutate((s) => ({ ...s, energyHours: mergeHours(s.energyHours, hours) }))
+      },
+      running: () => {
+        const s = server.getState()
+        if (s.status !== 'ready' && s.status !== 'starting' && s.status !== 'external') return null
+        const profile = store.get().profiles.find((p) => p.id === s.profileId)
+        return s.port === null ? null : { port: s.port, apiKey: s.apiKey, gpu: profile?.gpu ?? 0 }
+      }
+    })
+
+    const gpu = new GpuSampler((samples) => {
+      broadcast(Channels.gpuSample, samples)
+      meter.onGpuSamples(samples)
+    })
+
+    const gaming = new GamingWatcher(() => store.get(), server, (g) => broadcast(EventChannels.gamingChanged, g), notify)
+
+    registerIpc({ store, server, gpu, meter, gaming, view: () => view, portable: location.portable, warnings })
+
+    window = createMainWindow(devUrl, !startHidden)
+    view = new BasaltPageView(window)
+    attachCloseToTray(window, () => store.get().app.closeToTray, () => quitting)
+
+    tray = new AppTray({
+      show: showWindow,
+      start: () => {
+        const id = store.get().activeProfileId
+        if (id) void server.start(id)
+      },
+      stop: () => void server.stop(),
+      quit: () => app.quit(),
+      activeProfileName: () => {
+        const s = store.get()
+        return s.profiles.find((p) => p.id === s.activeProfileId)?.name ?? null
+      }
+    })
+
+    gpu.start()
+    meter.start()
+    gaming.start()
+    server.startExternalPoll()
+
+    const s = store.get()
+    if (s.app.autoStart && s.activeProfileId) void server.start(s.activeProfileId, 'started with BasaltDeck')
+
+    app.on('before-quit', (event) => {
+      if (quitting) return
+      quitting = true
+      event.preventDefault()
+      gaming.stop()
+      gpu.stop()
+      const done = Promise.all([meter.dispose(), server.dispose()])
+      void Promise.race([done, new Promise((r) => setTimeout(r, 12_000))]).finally(() => {
+        tray?.destroy()
+        app.quit()
+      })
+    })
   })
 
   app.on('window-all-closed', () => app.quit())

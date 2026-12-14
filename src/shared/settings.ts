@@ -1,15 +1,121 @@
 import { z } from 'zod'
 
 // Loose objects keep keys this version does not know, so a settings file written by a newer
-// BasaltDeck survives being opened and saved by an older one.
+// BasaltDeck survives being opened and saved by an older one. Every field has a default, so an
+// older file gains new fields on load.
+
+export const KV_FORMATS = ['fp16', 'int8', 'nvfp4', 'q4_0', 'k8v4', 'k8v5'] as const
+export const PLE_IO = ['direct', 'ram'] as const
+export const VISION_MODES = ['off', 'dynamic', 'cpu'] as const
+
+const engineValue = z.union([z.string(), z.number(), z.boolean()])
+
+export const ProfileSchema = z.looseObject({
+  id: z.string().min(1),
+  name: z.string().trim().min(1, 'name is empty'),
+  /** Absolute path of the .basalt pack. */
+  model: z.string().min(1, 'no model file'),
+  /** The model name the API reports and clients send. */
+  alias: z.string().trim().regex(/^[A-Za-z0-9._-]+$/, 'letters, digits, dot, dash, underscore only'),
+  gpu: z.number().int().min(0).default(0),
+  kv: z.enum(KV_FORMATS).default('int8'),
+  maxContext: z.number().int().min(1024).max(1_048_576).default(8192),
+  maxRunning: z.number().int().min(1).max(64).default(1),
+  /** null: the model's own default reserve. */
+  vramReserveMib: z.number().int().min(0).nullable().default(null),
+  /** null or 0: off. */
+  conversationCacheMib: z.number().int().min(0).nullable().default(null),
+  pleIo: z.enum(PLE_IO).default('direct'),
+  vision: z.enum(VISION_MODES).default('off'),
+  /** Unload after this many idle seconds; null: never. */
+  idleUnloadS: z.number().int().min(1).nullable().default(null),
+  port: z.number().int().min(1).max(65535).default(8090),
+  /** Listen on the network (0.0.0.0) with the API key from settings. */
+  lan: z.boolean().default(false),
+  /** Further engine flags for the model entry, by name without dashes (Basalt's config keys). */
+  extra: z.record(z.string(), engineValue).default({})
+})
+export type Profile = z.infer<typeof ProfileSchema>
+
+export const EnergyHourSchema = z.object({
+  /** Local hour, "YYYY-MM-DDTHH". */
+  hour: z.string(),
+  /** GPU energy while Basalt ran, Wh. */
+  gpuWh: z.number(),
+  /** The configured rest-of-system watts over the same time, Wh. */
+  restWh: z.number(),
+  /** Seconds Basalt ran in this hour. */
+  seconds: z.number(),
+  promptTokens: z.number(),
+  outputTokens: z.number(),
+  requests: z.number()
+})
+export type EnergyHour = z.infer<typeof EnergyHourSchema>
+
+export const BenchResultSchema = z.object({
+  id: z.string(),
+  profileId: z.string(),
+  profileName: z.string(),
+  at: z.string(),
+  basaltVersion: z.string().nullable(),
+  /** test name ("pp16384", "tg conv", ...) to tokens/s. */
+  rates: z.record(z.string(), z.number()),
+  args: z.array(z.string())
+})
+export type BenchResult = z.infer<typeof BenchResultSchema>
+
 export const SettingsSchema = z.looseObject({
   version: z.literal(1),
   /** Folder of the extracted Basalt release (holds bin\basalt.exe), or null until chosen. */
-  basaltDir: z.string().nullable()
+  basaltDir: z.string().nullable().default(null),
+  profiles: z.array(ProfileSchema).default([]),
+  activeProfileId: z.string().nullable().default(null),
+  energy: z
+    .looseObject({
+      pricePerKwh: z.number().min(0).default(0.3),
+      currency: z.string().default('€'),
+      /** Added to the GPU's power while Basalt runs: CPU, RAM, board, PSU losses. */
+      restWatts: z.number().min(0).default(80),
+      /** API prices per million tokens, to show what the same work would cost there. */
+      apiInputPerM: z.number().min(0).default(3),
+      apiOutputPerM: z.number().min(0).default(15)
+    })
+    .default({ pricePerKwh: 0.3, currency: '€', restWatts: 80, apiInputPerM: 3, apiOutputPerM: 15 }),
+  energyHours: z.array(EnergyHourSchema).default([]),
+  app: z
+    .looseObject({
+      closeToTray: z.boolean().default(false),
+      /** Restart Basalt when it exits on its own after it was ready. */
+      watchdog: z.boolean().default(true),
+      /** Start the active profile when BasaltDeck starts. */
+      autoStart: z.boolean().default(false)
+    })
+    .default({ closeToTray: false, watchdog: true, autoStart: false }),
+  gaming: z
+    .looseObject({
+      enabled: z.boolean().default(false),
+      /** Executable names, e.g. "Wow.exe". */
+      processes: z.array(z.string()).default([]),
+      /** stop: stop Basalt; profile: restart with gamingProfileId. */
+      action: z.enum(['stop', 'profile']).default('stop'),
+      gamingProfileId: z.string().nullable().default(null)
+    })
+    .default({ enabled: false, processes: [], action: 'stop', gamingProfileId: null }),
+  /** API key for profiles with network access; generated on first use. */
+  lanKey: z.string().nullable().default(null),
+  models: z
+    .looseObject({
+      /** Folders searched for .basalt packs besides the Basalt folder. */
+      extraDirs: z.array(z.string()).default([]),
+      /** Pack path to its Hugging Face repo, for update checks. */
+      repos: z.record(z.string(), z.string()).default({})
+    })
+    .default({ extraDirs: [], repos: {} }),
+  benchmarks: z.array(BenchResultSchema).default([])
 })
 
 export type Settings = z.infer<typeof SettingsSchema>
 
-export const DEFAULT_SETTINGS: Settings = { version: 1, basaltDir: null }
+export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({ version: 1 })
 
 export type SettingsPatch = Partial<Omit<Settings, 'version'>>

@@ -1,0 +1,222 @@
+import { access, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
+import type { Report } from './fixes'
+import { installVenv } from './fixes'
+import { download, extractZip, getJson } from './util/download'
+
+const REPO = 'jesdga95/basalt'
+const WORK = '.basaltdeck-update'
+const PREVIOUS = '.basaltdeck-previous'
+const MANIFEST = 'basaltdeck-previous.json'
+
+/** Never moved by an update or a rollback, whatever a release contains. */
+const PROTECTED = new Set(['.venv', 'basaltdeck', WORK, PREVIOUS, '.git'])
+
+interface GhRelease {
+  tag_name: string
+  name: string | null
+  body: string | null
+  draft: boolean
+  prerelease: boolean
+  published_at: string
+  html_url: string
+  assets: { name: string; browser_download_url: string; size: number }[]
+}
+
+interface Manifest {
+  version: string
+  /** Top-level names the saved install consists of. */
+  items: string[]
+}
+
+/** Compares "v0.7.3" style versions numerically; -1, 0 or 1. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  const pb = b.replace(/^v/i, '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d) return d < 0 ? -1 : 1
+  }
+  return 0
+}
+
+export function windowsAssetName(version: string, arch: string = process.arch): string {
+  return `basalt-v${version.replace(/^v/i, '')}-windows-${arch === 'arm64' ? 'arm64' : 'x64'}.zip`
+}
+
+export function toReleases(json: GhRelease[], arch: string = process.arch): ReleaseInfo[] {
+  return json
+    .filter((r) => !r.draft && !r.prerelease)
+    .map((r) => {
+      const version = r.tag_name.replace(/^v/i, '')
+      const asset = r.assets.find((a) => a.name === windowsAssetName(version, arch))
+      return {
+        version, tag: r.tag_name, publishedAt: r.published_at, notes: r.body ?? '', url: r.html_url,
+        assetUrl: asset?.browser_download_url ?? null, assetSize: asset?.size ?? null
+      }
+    })
+    .sort((x, y) => compareVersions(y.version, x.version))
+}
+
+export async function checkUpdates(installed: string | null): Promise<UpdateCheck> {
+  try {
+    const releases = toReleases(await getJson<GhRelease[]>(`https://api.github.com/repos/${REPO}/releases?per_page=15`))
+    const latest = releases[0] ?? null
+    const newer = installed ? releases.filter((r) => compareVersions(r.version, installed) > 0) : []
+    return { installed, latest, newer, releases, error: null }
+  } catch (error) {
+    return { installed, latest: null, newer: [], releases: [], error: `Could not reach GitHub: ${(error as Error).message}` }
+  }
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** What a Windows release archive holds at its top level (Basalt 0.7.x). */
+const RELEASE_ITEMS = ['bin', 'serve', 'tools', 'data', 'docs', 'requirements.txt', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES']
+
+/** The items of the installed release: the known release items and anything the incoming one also has. */
+async function currentReleaseItems(basaltDir: string, incoming: string[]): Promise<string[]> {
+  const wanted = new Set([...RELEASE_ITEMS, ...incoming])
+  return (await readdir(basaltDir)).filter((n) => wanted.has(n))
+}
+
+async function readManifest(dir: string): Promise<Manifest | null> {
+  try {
+    return JSON.parse(await readFile(join(dir, MANIFEST), 'utf8')) as Manifest
+  } catch {
+    return null
+  }
+}
+
+export async function previousInstall(basaltDir: string): Promise<PreviousInstall | null> {
+  const dir = join(basaltDir, PREVIOUS)
+  const m = await readManifest(dir)
+  return m ? { version: m.version, dir } : null
+}
+
+/**
+ * Moves `incoming` (top-level names in sourceDir) into basaltDir. What they replace, plus the
+ * items of the install being left (`outgoing`), moves into a fresh previous-install folder with a
+ * manifest, which then replaces the old one. All renames stay on one volume. If a move fails, the
+ * moves done so far are undone and the error is rethrown.
+ */
+export async function swapInstall(
+  basaltDir: string,
+  sourceDir: string,
+  incoming: string[],
+  outgoing: string[],
+  outgoingVersion: string
+): Promise<void> {
+  const names = (list: string[]): string[] => list.filter((n) => !PROTECTED.has(n) && n !== MANIFEST)
+  const inNames = names(incoming)
+  const outNames = [...new Set(names([...outgoing, ...inNames]))]
+  const nextPrev = join(basaltDir, `${PREVIOUS}.next`)
+  await rm(nextPrev, { recursive: true, force: true })
+  await mkdir(nextPrev, { recursive: true })
+
+  const movedOut: string[] = []
+  const movedIn: string[] = []
+  try {
+    for (const n of outNames) {
+      if (!(await exists(join(basaltDir, n)))) continue
+      await rename(join(basaltDir, n), join(nextPrev, n))
+      movedOut.push(n)
+    }
+    for (const n of inNames) {
+      await rename(join(sourceDir, n), join(basaltDir, n))
+      movedIn.push(n)
+    }
+  } catch (error) {
+    for (const n of movedIn.reverse()) await rename(join(basaltDir, n), join(sourceDir, n)).catch(() => {})
+    for (const n of movedOut.reverse()) await rename(join(nextPrev, n), join(basaltDir, n)).catch(() => {})
+    await rm(nextPrev, { recursive: true, force: true })
+    throw new Error(`The swap failed and was undone: ${(error as Error).message}. Is Basalt or a file in its folder still open?`)
+  }
+
+  await writeFile(join(nextPrev, MANIFEST), JSON.stringify({ version: outgoingVersion, items: movedOut } satisfies Manifest, null, 2), 'utf8')
+  const prev = join(basaltDir, PREVIOUS)
+  await rm(prev, { recursive: true, force: true })
+  await rename(nextPrev, prev)
+}
+
+export interface InstallOutcome {
+  version: string
+  requirementsChanged: boolean
+  packFormatChanged: boolean
+}
+
+/** Downloads a release, swaps it in, keeps the old one for rollback, and updates the venv if needed. */
+export async function installRelease(basaltDir: string, release: ReleaseInfo, installed: string, report: Report): Promise<InstallOutcome> {
+  if (!release.assetUrl) throw new Error(`Release ${release.version} has no ${windowsAssetName(release.version)}.`)
+  const work = join(basaltDir, WORK)
+  await rm(work, { recursive: true, force: true })
+  try {
+    const zip = join(work, windowsAssetName(release.version))
+    await download(release.assetUrl, zip, (got, total) =>
+      report(`Downloading Basalt ${release.version}: ${(got / 1048576).toFixed(0)} of ${((total ?? 0) / 1048576).toFixed(0)} MB`, total ? (got / total) * 0.8 : null)
+    )
+    report('Extracting', 0.82)
+    const staging = join(work, 'staging')
+    await extractZip(zip, staging)
+
+    // The archive holds one folder (basalt-vX.Y.Z-windows-x64/) with bin, serve, tools, data, docs.
+    let root = staging
+    const top = await readdir(staging)
+    if (top.length === 1 && top[0] && (await exists(join(staging, top[0], 'bin')))) root = join(staging, top[0])
+    if (!(await exists(join(root, 'bin', 'basalt.exe')))) throw new Error('The archive has no bin\\basalt.exe; not installing it.')
+
+    const read = (p: string): Promise<string> => readFile(p, 'utf8').catch(() => '')
+    const [oldReq, newReq, oldFmt, newFmt] = await Promise.all([
+      read(join(basaltDir, 'requirements.txt')), read(join(root, 'requirements.txt')),
+      read(join(basaltDir, 'docs', 'basalt-file-changelog.md')), read(join(root, 'docs', 'basalt-file-changelog.md'))
+    ])
+
+    report('Swapping in the new release', 0.88)
+    const incoming = await readdir(root)
+    await swapInstall(basaltDir, root, incoming, await currentReleaseItems(basaltDir, incoming), installed)
+
+    const requirementsChanged = oldReq.trim() !== newReq.trim()
+    if (requirementsChanged) await installVenv(basaltDir, (m, f) => report(m, f === 1 ? 0.99 : null))
+    report(`Basalt ${release.version} installed`, 1)
+    return { version: release.version, requirementsChanged, packFormatChanged: oldFmt.trim() !== newFmt.trim() }
+  } finally {
+    await rm(work, { recursive: true, force: true })
+  }
+}
+
+/** Swaps the saved previous install back in; the one it replaces becomes the new "previous". */
+export async function rollback(basaltDir: string, installed: string, report: Report): Promise<string> {
+  const prevDir = join(basaltDir, PREVIOUS)
+  const manifest = await readManifest(prevDir)
+  if (!manifest) throw new Error('There is no previous Basalt version to go back to.')
+  const read = (p: string): Promise<string> => readFile(p, 'utf8').catch(() => '')
+  const oldReq = await read(join(basaltDir, 'requirements.txt'))
+
+  // Stage the saved install outside PREVIOUS, since the swap rebuilds that folder.
+  const staged = join(basaltDir, WORK, 'rollback')
+  await rm(join(basaltDir, WORK), { recursive: true, force: true })
+  await mkdir(join(basaltDir, WORK), { recursive: true })
+  await rename(prevDir, staged)
+  try {
+    report(`Going back to Basalt ${manifest.version}`, 0.3)
+    await swapInstall(basaltDir, staged, manifest.items, await currentReleaseItems(basaltDir, manifest.items), installed)
+  } catch (error) {
+    await rename(staged, prevDir).catch(() => {})
+    throw error
+  } finally {
+    await rm(join(basaltDir, WORK), { recursive: true, force: true })
+  }
+  if (oldReq.trim() !== (await read(join(basaltDir, 'requirements.txt'))).trim()) {
+    await installVenv(basaltDir, (m) => report(m, null))
+  }
+  report(`Back on Basalt ${manifest.version}`, 1)
+  return manifest.version
+}

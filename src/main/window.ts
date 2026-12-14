@@ -14,7 +14,7 @@ export const TITLE_BAR_HEIGHT = 48
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'"
 
-export function createMainWindow(devUrl: string | undefined): BrowserWindow {
+export function createMainWindow(devUrl: string | undefined, show = true): BrowserWindow {
   const window = new BrowserWindow({
     title: PRODUCT_NAME,
     width: 1440,
@@ -34,7 +34,8 @@ export function createMainWindow(devUrl: string | undefined): BrowserWindow {
     }
   })
 
-  window.once('ready-to-show', () => window.show())
+  // Started with Windows (--hidden): stay in the tray until opened.
+  if (show) window.once('ready-to-show', () => window.show())
 
   // The dev server injects inline scripts for hot reload, so the policy is for packaged builds.
   if (!devUrl) {

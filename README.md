@@ -1,9 +1,25 @@
 # BasaltDeck
 
 A portable Windows manager for the [Basalt](https://github.com/jesdga95/basalt) local inference engine. One exe,
-one settings file next to it.
+one settings file next to it, and Basalt's own look.
 
-Status: **M0** — the shell, the settings file and the Basalt folder check. What comes next: [PLAN.md](PLAN.md).
+| Page | What it does |
+|---|---|
+| **Server** | Start, stop, restart a profile; live GPU power, VRAM, load, temperature; Basalt's own console page embedded; the console log, previous runs with their logs, and VRAM per program. Failed starts are explained in plain language. A Basalt started outside the app is detected and can be stopped. |
+| **Profiles** | Named configurations (model, context, KV format, slots, VRAM reserve, conversation cache, n-gram table on SSD or in RAM, images, idle unload, port, network access, extra flags) with a live preview of the Basalt config they write. Starter "Full speed" and "Gaming" profiles per model; import of an existing `basalt_config.json`; benchmarks per profile with history. |
+| **Models** | The `.basalt` files found, their size and users; checksum verification against the `hf download` record; a Hugging Face update check. |
+| **Checks** | GPU and driver, CUDA DLLs, the Python environment, port, model file, VRAM, RAM, FFmpeg, with one-click fixes for the `.venv` and FFmpeg. |
+| **Updates** | Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
+| **Energy** | Power while Basalt runs, kWh and cost per day / week / month, energy per million tokens, and what the same tokens would cost at API prices. |
+| **Clients** | Ready-to-paste settings for Claude Code, Hermes and OpenAI-compatible clients, and a test request. |
+| **Settings** | Basalt folder, tray and autostart, the crash watchdog, gaming mode, the network API key. |
+
+Plan and status: [PLAN.md](PLAN.md). What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
+
+## Use
+
+Put `BasaltDeck-<version>-portable.exe` anywhere and start it. It asks for the Basalt folder (the extracted
+release, holding `bin\basalt.exe`), then for a profile. Its settings go to `BasaltDeck.json` next to the exe.
 
 ## Develop
 
@@ -11,9 +27,19 @@ Status: **M0** — the shell, the settings file and the Basalt folder check. Wha
 npm install
 node node_modules/electron/install.js   # Electron's binary; npm 11 does not fetch it on install
 npm run dev        # hot-reloading dev run; settings go to .dev-data\BasaltDeck.json
-npm test
+npm test           # unit tests
 npm run typecheck
 npm run dist       # dist\BasaltDeck-<version>-portable.exe
+```
+
+End-to-end checks drive the running app over the DevTools protocol:
+
+```powershell
+npm run build
+node_modules\electron\dist\electron.exe . --remote-debugging-port=9333
+node tests/e2e/cdp.mjs eval "window.api.serverState()"
+node tests/e2e/cdp.mjs nav Energy
+node tests/e2e/cdp.mjs shot energy.png
 ```
 
 ## Credits

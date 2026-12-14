@@ -50,3 +50,57 @@ Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 → ~300–3
 - electron-builder needs an icon of at least 256×256; `resources/icon.png` is Basalt's SVG mark rendered at 512.
 - The portable exe runs from `%TEMP%\<random>\BasaltDeck.exe`; `PORTABLE_EXECUTABLE_DIR` names the real folder.
   Checked: settings were read from next to the exe.
+- Files read at run time (the tray icon) must be listed in `electron-builder.yml` `files`; `out/**` alone missed it.
+- PowerShell does not wait for a GUI-subsystem exe started with `&`, so a background "completed" for
+  `electron.exe .` does not mean the app exited. A second `electron.exe .` exits at once on the single-instance lock.
+
+## End-to-end checks (2026-12-14, through the running app over the DevTools protocol)
+
+`tests/e2e/cdp.mjs` drives the app: start it with `--remote-debugging-port=9333`, then `eval` calls `window.api`,
+`nav` clicks a page, `shot` screenshots the window (or the embedded Basalt view with `basalt`), `errors` reloads
+and prints exceptions. Screen captures of the desktop are not used: they would capture (or steal focus from)
+whatever the user is doing.
+
+- **Import:** the user's `basalt_config.json` became one profile with every value carried over.
+- **Start → ready:** ~16 s for the Unbound Q8 pack; `/health` `loaded` flips once weights are in.
+- **UTF-8:** Basalt's console printed `slots 8 Ã— up to` through a pipe until `PYTHONUTF8=1` and
+  `PYTHONIOENCODING=utf-8` were set for the child; now `slots 8 × up to`.
+- **Embedded page:** Basalt's console loads in the `WebContentsView` at the page area's bounds.
+- **Test request:** streamed, first token 504-587 ms, 187-238 tok/s for a 28-token reply (a game ran on the GPU).
+- **Stop:** `taskkill /T /F` on `basalt.exe` ends the Python server and the engine; VRAM returns.
+- **Closing the app** (window close) stops a running server before exiting; nothing is left running.
+- **Refused config:** an unknown engine flag exits with code 2. Basalt prints the specific reason first
+  (`error: model 'unbound': --config <path>: --no-such-flag is not an engine flag`) and then a summary
+  (`error: no model passed its checks`); the app shows the specific one.
+- **Outside Basalt:** a Basalt started by hand is detected within 5 s as "running outside BasaltDeck". The port's
+  listener (from `netstat -ano`) is the Python server, whose parent is `basalt.exe serve`; ending that tree stops it.
+- **Checks:** all pass on this machine; FFmpeg absent (info).
+- **Update / rollback** (on a scratch copy of the release files, never the real install): installing v0.7.2 over
+  v0.7.3 took 18 s (78 MB download) and `basalt.exe --version` reported v0.7.2; a user folder survived; rollback
+  restored v0.7.3 with 268 files / 205.7 MB, identical to the real install. Requirements did not change between them.
+- **Release zip layout:** one top folder `basalt-vX.Y.Z-windows-x64/` holding bin, serve, tools, data, docs,
+  requirements.txt, README.md, LICENSE, THIRD_PARTY_LICENSES.
+- **Fixes** (scratch copy): FFmpeg from BtbN (`ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip`, avformat-63) in 17 s;
+  a new `.venv` with the 9 requirements in 12 s; the checks then passed.
+- **Models:** the `hf download` metadata (`.cache\huggingface\download\<file>.metadata`) holds the commit, then the
+  LFS etag, which is the file's SHA-256. Hashing the 41.6 GiB pack took 30 s and matched; the Hugging Face tree API
+  (`/api/models/<repo>/tree/main?recursive=true`, `lfs.oid`) reported the same SHA-256, so no update.
+- **Gaming mode:** `Wow.exe` was detected within one 10 s poll; with Basalt stopped nothing was changed. The stop
+  and restore transitions are covered by unit tests (`tests/unit/gaming.test.ts`), not run live during a game.
+- **Packaged build:** the unpacked build from `npm run dist` started, served and stopped Basalt the same way.
+
+## Windows facts
+
+- `tar` first on PATH can be Git's GNU tar (`/usr/bin/tar: Cannot connect to C: resolve failed`); zips are
+  extracted with `%SystemRoot%\System32\tar.exe` (bsdtar).
+- `nvidia-smi --format=csv,noheader,nounits -lms 1000` streams one line per GPU per second from one process.
+- nvidia-smi gives no per-process memory under WDDM. The `\GPU Process Memory(*)\Dedicated Usage` counters do
+  (~1.2 s per read), but the NVIDIA Overlay reports an impossible 101 GB on a 32 GB card, so values above the card
+  are dropped. Counter names are English; a localized Windows names them differently.
+- `GET /metrics` `totals` (`requests`, `prompt`, `written`) persist across restarts in `<config>.totals.json`.
+
+## Not run live
+
+- **basalt-bench from the app:** not run, because a game was running on the GPU during the session; the table
+  parser is unit-tested against the real output format, and `basalt-bench` itself was run by hand earlier.
+- Start with Windows (`setLoginItemSettings`) and Windows notifications: wired up, not observed.

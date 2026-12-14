@@ -1,26 +1,279 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
-import { Channels, type AppInfo } from '@shared/ipc'
-import type { SettingsPatch } from '@shared/settings'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { readFile, rm } from 'node:fs/promises'
+import { basename, dirname, extname } from 'node:path'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { Channels, type AppInfo, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
+import { ProfileSchema, type Profile, type Settings, type SettingsPatch } from '@shared/settings'
 import { inspectBasalt } from './basalt'
+import { runBench } from './bench'
+import { runChecks } from './checks'
+import { clientsInfo, testClient } from './clients'
+import type { EnergyMeter } from './energy'
+import { installFfmpeg, installVenv, type Report } from './fixes'
+import type { GamingWatcher } from './gaming'
+import { gpuProcesses, type GpuSampler } from './gpu'
+import { checkRemote, scanPacks, verifyPack } from './models'
+import { apiKeyFileFor, buildBasaltConfig, configPathFor, importBasaltConfig, serializeConfig, starterProfiles } from './profiles'
+import type { ServerManager } from './server'
 import type { SettingsStore } from './settingsStore'
+import { checkUpdates, installRelease, previousInstall, rollback } from './updates'
+import { broadcast } from './util/broadcast'
+import type { BasaltPageView } from './view'
 
-export function registerIpc(store: SettingsStore, portable: boolean, warnings: string[]): void {
-  ipcMain.handle(Channels.appInfo, (): AppInfo => ({
-    version: app.getVersion(),
-    settingsPath: store.path,
-    portable,
-    warnings
-  }))
+export interface Services {
+  store: SettingsStore
+  server: ServerManager
+  gpu: GpuSampler
+  meter: EnergyMeter
+  gaming: GamingWatcher
+  view: () => BasaltPageView | null
+  portable: boolean
+  warnings: string[]
+}
 
+const newKey = (): string => `bd-${randomBytes(24).toString('base64url')}`
+
+/** Runs a long job, reporting progress to the renderer as `task:progress` events. */
+async function runTask<T>(task: string, fn: (report: Report) => Promise<T>): Promise<T> {
+  const send = (p: TaskProgress): void => broadcast(Channels.task, p)
+  try {
+    const result = await fn((message, fraction = null) => send({ task, message, fraction: fraction ?? null, done: false, error: null }))
+    send({ task, message: 'Done', fraction: 1, done: true, error: null })
+    return result
+  } catch (error) {
+    const message = (error as Error).message
+    send({ task, message, fraction: null, done: true, error: message })
+    throw error
+  }
+}
+
+function requireBasaltDir(s: Settings): string {
+  if (!s.basaltDir) throw new Error('Choose the Basalt folder in Settings first.')
+  return s.basaltDir
+}
+
+function loginItemPath(): string {
+  // The portable launcher's own path, not the temp folder it unpacks to.
+  return process.env['PORTABLE_EXECUTABLE_FILE'] ?? process.execPath
+}
+
+function systemInfo(): SystemInfo {
+  const can = app.isPackaged
+  return { loginItem: can && app.getLoginItemSettings({ path: loginItemPath(), args: ['--hidden'] }).openAtLogin, canSetLoginItem: can }
+}
+
+export function registerIpc(svc: Services): void {
+  const { store, server, meter } = svc
+  let benchAbort: AbortController | null = null
+
+  /** Stops the server around a job that needs the GPU or the Basalt files, then restarts it. */
+  const withServerStopped = async <T>(why: string, job: () => Promise<T>): Promise<T> => {
+    const s = server.getState()
+    if (s.status === 'external') throw new Error('A Basalt started outside BasaltDeck is running. Stop it first.')
+    const resume = server.isRunning() ? s.profileId : null
+    if (resume) await server.stop(why)
+    try {
+      return await job()
+    } finally {
+      if (resume) void server.start(resume, `back after: ${why}`)
+    }
+  }
+
+  ipcMain.handle(Channels.appInfo, (): AppInfo => ({ version: app.getVersion(), settingsPath: store.path, portable: svc.portable, warnings: svc.warnings }))
   ipcMain.handle(Channels.settingsGet, () => store.get())
-  ipcMain.handle(Channels.settingsUpdate, (_event, patch: SettingsPatch) => store.update(patch))
+  ipcMain.handle(Channels.settingsUpdate, (_e, patch: SettingsPatch) => store.update(patch))
 
   ipcMain.handle(Channels.dialogPickFolder, async (event, title: string) => {
     const owner = BrowserWindow.fromWebContents(event.sender)
     const options = { title, properties: ['openDirectory' as const] }
-    const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
-    return result.canceled ? null : (result.filePaths[0] ?? null)
+    const r = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
+  ipcMain.handle(Channels.dialogPickFile, async (event, title: string, extensions: string[]) => {
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const options = { title, properties: ['openFile' as const], filters: [{ name: extensions.join(', '), extensions }] }
+    const r = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  })
+  ipcMain.handle(Channels.basaltInspect, (_e, dir: string) => inspectBasalt(dir))
+  ipcMain.handle(Channels.clipboardWrite, (_e, text: string) => clipboard.writeText(text))
+  ipcMain.handle(Channels.openExternal, (_e, url: string) => (/^https?:\/\//.test(url) ? shell.openExternal(url) : undefined))
+  ipcMain.handle(Channels.openPath, async (_e, path: string) => {
+    await shell.openPath(path)
   })
 
-  ipcMain.handle(Channels.basaltInspect, (_event, dir: string) => inspectBasalt(dir))
+  // ---- Profiles
+  ipcMain.handle(Channels.profilesSave, (_e, input: Profile) => {
+    const profile = ProfileSchema.parse(input)
+    return store.mutate((s) => {
+      const exists = s.profiles.some((p) => p.id === profile.id)
+      return {
+        ...s,
+        profiles: exists ? s.profiles.map((p) => (p.id === profile.id ? profile : p)) : [...s.profiles, profile],
+        activeProfileId: s.activeProfileId ?? profile.id,
+        lanKey: profile.lan && !s.lanKey ? newKey() : s.lanKey
+      }
+    })
+  })
+  ipcMain.handle(Channels.profilesDelete, async (_e, id: string) => {
+    // Its generated config and key file go too; Basalt's totals file next to them is kept.
+    const dir = store.get().basaltDir
+    if (dir) await Promise.all([configPathFor(dir, id), apiKeyFileFor(dir, id)].map((f) => rm(f, { force: true })))
+    return store.mutate((s) => {
+      const profiles = s.profiles.filter((p) => p.id !== id)
+      return {
+        ...s,
+        profiles,
+        activeProfileId: s.activeProfileId === id ? (profiles[0]?.id ?? null) : s.activeProfileId,
+        gaming: { ...s.gaming, gamingProfileId: s.gaming.gamingProfileId === id ? null : s.gaming.gamingProfileId }
+      }
+    })
+  })
+  ipcMain.handle(Channels.profilesStarters, (_e, modelPath: string) =>
+    store.mutate((s) => {
+      const added = starterProfiles(modelPath, randomUUID)
+      return { ...s, profiles: [...s.profiles, ...added], activeProfileId: s.activeProfileId ?? added[0]?.id ?? null }
+    })
+  )
+  ipcMain.handle(Channels.profilesImport, async (_e, path: string) => {
+    try {
+      let text = await readFile(path, 'utf8')
+      if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
+      const added = importBasaltConfig(JSON.parse(text), dirname(path), randomUUID, basename(path, extname(path)))
+      const settings = await store.mutate((s) => ({ ...s, profiles: [...s.profiles, ...added], activeProfileId: s.activeProfileId ?? added[0]?.id ?? null }))
+      return { settings, imported: added.length, error: null }
+    } catch (error) {
+      return { settings: store.get(), imported: 0, error: `Could not import ${basename(path)}: ${(error as Error).message}` }
+    }
+  })
+  ipcMain.handle(Channels.profilesConfigPreview, (_e, input: Profile) => {
+    const parsed = ProfileSchema.safeParse(input)
+    return parsed.success ? serializeConfig(buildBasaltConfig(parsed.data)) : `Not valid yet:\n${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n')}`
+  })
+
+  // ---- Server
+  ipcMain.handle(Channels.serverState, () => server.getState())
+  ipcMain.handle(Channels.serverStart, async (_e, profileId: string) => {
+    await store.update({ activeProfileId: profileId })
+    return server.start(profileId)
+  })
+  ipcMain.handle(Channels.serverStop, () => server.stop())
+  ipcMain.handle(Channels.serverRestart, () => server.restart())
+  ipcMain.handle(Channels.serverStopExternal, () => server.stopExternal())
+  ipcMain.handle(Channels.serverGetLog, () => server.getLog())
+  ipcMain.handle(Channels.serverRuns, () => server.getRuns())
+  ipcMain.on(Channels.viewBounds, (_e, bounds: ViewBounds) => svc.view()?.setBounds(bounds))
+  ipcMain.on(Channels.viewReload, () => svc.view()?.reload())
+
+  // ---- GPU
+  ipcMain.handle(Channels.gpuProcesses, () => gpuProcesses(svc.gpu.latest[0]?.memTotalMib ?? null))
+
+  // ---- Checks and fixes
+  ipcMain.handle(Channels.checksRun, (_e, profileId: string | null) => {
+    const s = store.get()
+    const state = server.getState()
+    return runChecks({
+      settings: s,
+      profile: s.profiles.find((p) => p.id === profileId) ?? null,
+      gpu: svc.gpu.latest,
+      ownPort: server.isRunning() ? state.port : null
+    })
+  })
+  ipcMain.handle(Channels.checksFix, (_e, fix: string) => {
+    const dir = requireBasaltDir(store.get())
+    if (fix === 'install-venv') return runTask('fix', (r) => installVenv(dir, r))
+    if (fix === 'install-ffmpeg') return runTask('fix', (r) => installFfmpeg(dir, r))
+    throw new Error(`Unknown fix ${fix}`)
+  })
+
+  // ---- Updates
+  const installedVersion = async (dir: string): Promise<string> => {
+    const v = (await inspectBasalt(dir)).version
+    if (!v) throw new Error('Cannot tell which Basalt version is installed: basalt.exe --version did not run.')
+    return v.replace(/^v/i, '')
+  }
+  ipcMain.handle(Channels.updatesCheck, async () => {
+    const dir = store.get().basaltDir
+    const v = dir ? (await inspectBasalt(dir)).version : null
+    return checkUpdates(v ? v.replace(/^v/i, '') : null)
+  })
+  ipcMain.handle(Channels.updatesInstall, async (_e, version: string) => {
+    const dir = requireBasaltDir(store.get())
+    const check = await checkUpdates(null)
+    const release = check.releases.find((r) => r.version === version)
+    if (!release) throw new Error(check.error ?? `Release ${version} not found.`)
+    return withServerStopped(`installing Basalt ${version}`, async () => {
+      const installed = await installedVersion(dir)
+      return runTask('update', (r) => installRelease(dir, release, installed, r))
+    })
+  })
+  ipcMain.handle(Channels.updatesRollback, async () => {
+    const dir = requireBasaltDir(store.get())
+    return withServerStopped('going back to the previous Basalt', async () => {
+      const installed = await installedVersion(dir)
+      return runTask('update', (r) => rollback(dir, installed, r))
+    })
+  })
+  ipcMain.handle(Channels.updatesPrevious, async () => {
+    const dir = store.get().basaltDir
+    return dir ? previousInstall(dir) : null
+  })
+
+  // ---- Energy
+  ipcMain.handle(Channels.energySummary, () => meter.summary())
+  ipcMain.handle(Channels.energyReset, async () => {
+    meter.clearPending()
+    return store.update({ energyHours: [] })
+  })
+
+  // ---- Clients
+  ipcMain.handle(Channels.clientsInfo, () => clientsInfo(store.get(), server.getState()))
+  ipcMain.handle(Channels.clientsTest, async () => {
+    const info = clientsInfo(store.get(), server.getState())
+    if (!info?.running) return { ok: false, reply: '', ttftMs: null, totalMs: 0, outputTokens: null, tokensPerSecond: null, error: 'Basalt is not running.' }
+    return testClient(info.port, info.alias, info.apiKey)
+  })
+
+  // ---- Models
+  ipcMain.handle(Channels.modelsScan, () => {
+    const s = store.get()
+    return scanPacks([...(s.basaltDir ? [s.basaltDir] : []), ...s.models.extraDirs], s.profiles, s.models.repos)
+  })
+  ipcMain.handle(Channels.modelsVerify, (_e, path: string) => runTask('verify', (r) => verifyPack(path, r)))
+  ipcMain.handle(Channels.modelsCheckRemote, (_e, path: string) => {
+    const repo = Object.entries(store.get().models.repos).find(([k]) => k.toLowerCase() === path.toLowerCase())?.[1]
+    if (!repo) throw new Error('Set the Hugging Face repository for this file first.')
+    return checkRemote(path, repo)
+  })
+
+  // ---- Benchmarks
+  ipcMain.handle(Channels.benchRun, async (_e, profileId: string) => {
+    const s = store.get()
+    const dir = requireBasaltDir(s)
+    const profile = s.profiles.find((p) => p.id === profileId)
+    if (!profile) throw new Error('That profile no longer exists.')
+    if (benchAbort) throw new Error('A benchmark is already running.')
+    const abort = new AbortController()
+    benchAbort = abort
+    try {
+      return await withServerStopped(`benchmarking "${profile.name}"`, async () => {
+        const version = (await inspectBasalt(dir)).version
+        const result = await runTask('bench', (r) => runBench(dir, profile, version, r, abort.signal))
+        await store.mutate((cur) => ({ ...cur, benchmarks: [result, ...cur.benchmarks].slice(0, 100) }))
+        return result
+      })
+    } finally {
+      benchAbort = null
+    }
+  })
+  ipcMain.handle(Channels.benchCancel, () => benchAbort?.abort())
+
+  // ---- System
+  ipcMain.handle(Channels.appSystem, () => systemInfo())
+  ipcMain.handle(Channels.appSetLoginItem, (_e, enabled: boolean) => {
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled, path: loginItemPath(), args: ['--hidden'] })
+    return systemInfo()
+  })
+  ipcMain.handle(Channels.lanKeyRegenerate, () => store.update({ lanKey: newKey() }))
+  ipcMain.handle(Channels.gamingState, () => svc.gaming.getState())
 }

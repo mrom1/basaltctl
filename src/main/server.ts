@@ -1,0 +1,303 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { access, mkdir, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import type { LogLine, RunRecord, ServerState } from '@shared/ipc'
+import type { Profile, Settings } from '@shared/settings'
+import { basaltExe } from './basalt'
+import { explainExit } from './exitReasons'
+import { apiKeyFileFor, buildBasaltConfig, configPathFor, serializeConfig } from './profiles'
+import { killTree, lineSplitter } from './util/exec'
+import { fetchHealth, isPortFree, pidListeningOn, processInfo } from './util/net'
+
+const MAX_LINES = 5000
+const MAX_RUNS = 5
+const WATCHDOG_WINDOW_MS = 10 * 60_000
+const WATCHDOG_MAX_RESTARTS = 3
+
+const IDLE: ServerState = {
+  status: 'stopped', profileId: null, profileName: null, port: null, apiKey: null, pid: null,
+  startedAt: null, readyAt: null, loadPercent: null, exitCode: null, error: null, reason: null
+}
+
+export interface ServerDeps {
+  getSettings(): Settings
+  onState(state: ServerState): void
+  onLog(lines: LogLine[]): void
+  notify(title: string, body: string): void
+}
+
+/** Runs one Basalt server at a time: `bin\basalt.exe serve --config <profile config>`. */
+export class ServerManager {
+  private state: ServerState = { ...IDLE }
+  private child: ChildProcess | null = null
+  private exited: Promise<void> = Promise.resolve()
+  private lines: LogLine[] = []
+  private pendingLines: LogLine[] = []
+  private logTimer: NodeJS.Timeout | null = null
+  private poll: NodeJS.Timeout | null = null
+  private externalPoll: NodeJS.Timeout | null = null
+  private runs: RunRecord[] = []
+  private run: RunRecord | null = null
+  private restarts: number[] = []
+  private intentionalStop = false
+
+  constructor(private readonly deps: ServerDeps) {}
+
+  getState(): ServerState {
+    return { ...this.state }
+  }
+
+  getLog(): LogLine[] {
+    return [...this.lines]
+  }
+
+  getRuns(): RunRecord[] {
+    return this.runs.map((r) => ({ ...r, lines: [...r.lines] }))
+  }
+
+  isRunning(): boolean {
+    return this.state.status === 'starting' || this.state.status === 'ready' || this.state.status === 'stopping'
+  }
+
+  /** Starts a profile; a running server is stopped first. Problems end up in state.error. */
+  async start(profileId: string, reason: string | null = null): Promise<ServerState> {
+    if (this.isRunning()) await this.stop(reason ?? 'switching profile')
+    this.stopExternalPoll()
+
+    const settings = this.deps.getSettings()
+    const profile = settings.profiles.find((p) => p.id === profileId)
+    const fail = (error: string): ServerState => {
+      this.setState({ ...IDLE, status: 'failed', profileId, profileName: profile?.name ?? null, error, reason })
+      this.startExternalPoll()
+      return this.getState()
+    }
+
+    if (!profile) return fail('That profile no longer exists.')
+    if (!settings.basaltDir) return fail('Choose the Basalt folder in Settings first.')
+    const exe = basaltExe(settings.basaltDir)
+    try {
+      await access(exe)
+    } catch {
+      return fail(`No bin\\basalt.exe in ${settings.basaltDir}.`)
+    }
+    try {
+      await access(profile.model)
+    } catch {
+      return fail(`The model file does not exist: ${profile.model}`)
+    }
+
+    const apiKey = profile.lan ? settings.lanKey : null
+    if (profile.lan && !apiKey) return fail('Network access needs an API key: create one in Settings.')
+
+    const other = await fetchHealth(profile.port, apiKey)
+    if (other) return fail(`Port ${profile.port} already serves a Basalt started outside BasaltDeck (${other.model ?? 'unknown model'}). Stop it first.`)
+    if (!(await isPortFree(profile.port, profile.lan ? '0.0.0.0' : '127.0.0.1'))) {
+      return fail(`Port ${profile.port} is used by another program. Pick another port in the profile.`)
+    }
+
+    const args = await this.writeConfig(settings.basaltDir, profile, apiKey)
+
+    this.lines = []
+    this.run = { id: randomUUID(), profileName: profile.name, startedAt: Date.now(), endedAt: null, exitCode: null, error: null, lines: [] }
+    this.runs = [this.run, ...this.runs].slice(0, MAX_RUNS)
+    this.intentionalStop = false
+
+    this.appLine(`Starting "${profile.name}" on port ${profile.port}: basalt.exe ${args.join(' ')}`)
+
+    const child = spawn(exe, args, {
+      cwd: settings.basaltDir,
+      windowsHide: true,
+      // Basalt's Python server prints "×" and other non-ASCII text; force UTF-8 on the pipe.
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+    })
+    this.child = child
+    this.setState({
+      ...IDLE, status: 'starting', profileId, profileName: profile.name, port: profile.port, apiKey,
+      pid: child.pid ?? null, startedAt: Date.now(), reason
+    })
+
+    child.stdout?.on('data', lineSplitter((t) => this.pushLine(t, 'out')))
+    child.stderr?.on('data', lineSplitter((t) => this.pushLine(t, 'err')))
+    this.exited = new Promise((resolve) => {
+      child.on('error', (error) => {
+        this.appLine(`Could not start basalt.exe: ${error.message}`)
+      })
+      child.on('exit', (code) => {
+        this.onExit(code, profile)
+        resolve()
+      })
+    })
+
+    this.poll = setInterval(() => void this.checkHealth(), 1000)
+    return this.getState()
+  }
+
+  async stop(reason: string | null = null): Promise<ServerState> {
+    if (!this.child || !this.isRunning()) return this.getState()
+    this.intentionalStop = true
+    this.setState({ ...this.state, status: 'stopping', reason })
+    this.appLine(reason ? `Stopping: ${reason}` : 'Stopping')
+    await killTree(this.child.pid)
+    await Promise.race([this.exited, new Promise((r) => setTimeout(r, 10_000))])
+    return this.getState()
+  }
+
+  /**
+   * Stops a Basalt this app did not start (left running by a crash of BasaltDeck, or started by
+   * hand): the process listening on the port is Basalt's Python server; its parent is
+   * `basalt.exe serve`, which also owns the engine. Only basalt.exe and python.exe are ended.
+   */
+  async stopExternal(): Promise<ServerState> {
+    const { status, port } = this.state
+    if (status !== 'external' || port === null) return this.getState()
+    const listener = await pidListeningOn(port)
+    if (!listener) throw new Error(`Nothing listens on port ${port} any more.`)
+    let root = await processInfo(listener)
+    if (!root || !/^(python|basalt)\.exe$/i.test(root.name)) {
+      throw new Error(`Port ${port} belongs to ${root?.name ?? `process ${listener}`}, not to Basalt; not stopping it.`)
+    }
+    for (let i = 0; i < 3; i++) {
+      const parent = await processInfo(root.parentPid)
+      if (!parent || !/^basalt\.exe$/i.test(parent.name)) break
+      root = parent
+    }
+    await killTree(root.pid)
+    this.setState({ ...IDLE, reason: 'stopped the Basalt started outside BasaltDeck' })
+    return this.getState()
+  }
+
+  async restart(): Promise<ServerState> {
+    const id = this.state.profileId
+    if (!id) return this.getState()
+    return this.start(id, 'restart')
+  }
+
+  /** Watches the active profile's port for a Basalt this app did not start. */
+  startExternalPoll(): void {
+    this.stopExternalPoll()
+    const tick = async (): Promise<void> => {
+      if (this.isRunning()) return
+      const settings = this.deps.getSettings()
+      const profile = settings.profiles.find((p) => p.id === settings.activeProfileId) ?? settings.profiles[0]
+      const port = profile?.port ?? 8090
+      const key = profile?.lan ? settings.lanKey : null
+      const health = await fetchHealth(port, key)
+      if (this.isRunning()) return
+      if (health && this.state.status !== 'external') {
+        this.setState({ ...IDLE, status: 'external', port, apiKey: key, profileName: health.model ?? null, readyAt: health.loaded ? Date.now() : null })
+      } else if (!health && this.state.status === 'external') {
+        this.setState({ ...IDLE })
+      }
+    }
+    void tick()
+    this.externalPoll = setInterval(() => void tick(), 5000)
+  }
+
+  stopExternalPoll(): void {
+    if (this.externalPoll) clearInterval(this.externalPoll)
+    this.externalPoll = null
+  }
+
+  async dispose(): Promise<void> {
+    this.stopExternalPoll()
+    await this.stop('BasaltDeck is closing')
+  }
+
+  private async writeConfig(basaltDir: string, profile: Profile, apiKey: string | null): Promise<string[]> {
+    const path = configPathFor(basaltDir, profile.id)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, serializeConfig(buildBasaltConfig(profile)), 'utf8')
+    const args = ['serve', '--config', path]
+    if (apiKey) {
+      // From a file, so the key stays out of the process list.
+      const keyFile = apiKeyFileFor(basaltDir, profile.id)
+      await writeFile(keyFile, `${apiKey}\n`, 'utf8')
+      args.push('--api-key-file', keyFile)
+    }
+    return args
+  }
+
+  private async checkHealth(): Promise<void> {
+    const { status, port, apiKey } = this.state
+    if ((status !== 'starting' && status !== 'ready') || port === null) return
+    const health = await fetchHealth(port, apiKey)
+    if (!health || this.state.status !== status) return
+    if (status === 'starting') {
+      if (health.loaded) {
+        this.setState({ ...this.state, status: 'ready', readyAt: Date.now(), loadPercent: 100 })
+        this.appLine('Ready')
+      } else if (typeof health.percent === 'number' && health.percent !== this.state.loadPercent) {
+        this.setState({ ...this.state, loadPercent: health.percent })
+      }
+    }
+  }
+
+  private onExit(code: number | null, profile: Profile): void {
+    if (this.poll) clearInterval(this.poll)
+    this.poll = null
+    this.child = null
+    const wasReady = this.state.status === 'ready'
+    const intentional = this.intentionalStop
+
+    if (this.run) {
+      this.run.endedAt = Date.now()
+      this.run.exitCode = code
+    }
+
+    if (intentional) {
+      this.appLine('Stopped')
+      this.setState({ ...IDLE, profileId: profile.id, profileName: profile.name, reason: this.state.reason })
+      this.startExternalPoll()
+      return
+    }
+
+    const error = explainExit(code, this.lines, wasReady)
+    if (this.run) this.run.error = error
+    this.appLine(error)
+    this.setState({ ...this.state, status: 'failed', pid: null, exitCode: code, error })
+
+    if (wasReady && this.deps.getSettings().app.watchdog) {
+      const now = Date.now()
+      this.restarts = this.restarts.filter((t) => now - t < WATCHDOG_WINDOW_MS)
+      if (this.restarts.length < WATCHDOG_MAX_RESTARTS) {
+        this.restarts.push(now)
+        this.deps.notify('Basalt stopped unexpectedly', `${error} Restarting "${profile.name}".`)
+        setTimeout(() => {
+          if (this.state.status === 'failed') void this.start(profile.id, 'watchdog restart after a crash')
+        }, 3000)
+        return
+      }
+      this.deps.notify('Basalt keeps crashing', `${error} The watchdog gave up after ${WATCHDOG_MAX_RESTARTS} restarts in 10 minutes.`)
+    } else {
+      this.deps.notify(wasReady ? 'Basalt stopped unexpectedly' : 'Basalt could not start', error)
+    }
+    this.startExternalPoll()
+  }
+
+  private appLine(text: string): void {
+    this.pushLine(text, 'app')
+  }
+
+  private pushLine(text: string, stream: LogLine['stream']): void {
+    const line: LogLine = { t: Date.now(), text, stream }
+    this.lines.push(line)
+    if (this.lines.length > MAX_LINES) this.lines.splice(0, this.lines.length - MAX_LINES)
+    if (this.run) {
+      this.run.lines.push(line)
+      if (this.run.lines.length > MAX_LINES) this.run.lines.splice(0, this.run.lines.length - MAX_LINES)
+    }
+    this.pendingLines.push(line)
+    this.logTimer ??= setTimeout(() => {
+      this.logTimer = null
+      const batch = this.pendingLines
+      this.pendingLines = []
+      this.deps.onLog(batch)
+    }, 100)
+  }
+
+  private setState(next: ServerState): void {
+    this.state = next
+    this.deps.onState(this.getState())
+  }
+}

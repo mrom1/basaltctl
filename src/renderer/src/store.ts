@@ -1,0 +1,90 @@
+import { useSyncExternalStore } from 'react'
+import type { GamingState, GpuSample, LogLine, ServerState, TaskProgress } from '@shared/ipc'
+import type { Settings } from '@shared/settings'
+
+const MAX_LOG = 5000
+const POWER_HISTORY = 120
+
+export interface AppState {
+  settings: Settings | null
+  server: ServerState | null
+  log: LogLine[]
+  gpu: GpuSample[]
+  /** Recent total GPU power readings, oldest first, for the sparkline. */
+  power: number[]
+  tasks: Record<string, TaskProgress>
+  /** Lines of the running task's output, per task. */
+  taskLines: Record<string, string[]>
+  gaming: GamingState
+}
+
+let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, gaming: { detected: null, active: false } }
+const listeners = new Set<() => void>()
+
+function set(patch: Partial<AppState>): void {
+  state = { ...state, ...patch }
+  for (const l of listeners) l()
+}
+
+export function useApp<T>(select: (s: AppState) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => select(state)
+  )
+}
+
+const NO_LINES: string[] = []
+
+/** A task's output lines. Selectors must return stable values: a fresh `[]` per read makes
+ *  useSyncExternalStore re-render forever (React error #185). */
+export function useTaskLines(task: string): string[] {
+  return useApp((s) => s.taskLines[task] ?? NO_LINES)
+}
+
+export function getApp(): AppState {
+  return state
+}
+
+export function setSettings(settings: Settings): void {
+  set({ settings })
+}
+
+/** Clears a finished task's progress so its page can start fresh. */
+export function clearTask(task: string): void {
+  const tasks = { ...state.tasks }
+  delete tasks[task]
+  set({ tasks, taskLines: { ...state.taskLines, [task]: [] } })
+}
+
+let started = false
+export async function startStore(): Promise<void> {
+  if (started) return
+  started = true
+  const api = window.api
+  api.onSettings((settings) => set({ settings }))
+  api.onServerState((server) => {
+    // A new run starts a new log.
+    const fresh = server.status === 'starting' && state.server?.status !== 'starting'
+    set({ server, log: fresh ? [] : state.log })
+  })
+  api.onServerLog((lines) => {
+    const log = state.log.concat(lines)
+    set({ log: log.length > MAX_LOG ? log.slice(-MAX_LOG) : log })
+  })
+  api.onGpuSample((gpu) => {
+    const total = gpu.reduce((s, g) => s + (g.powerW ?? 0), 0)
+    set({ gpu, power: [...state.power, total].slice(-POWER_HISTORY) })
+  })
+  api.onTask((p) => {
+    const lines = state.taskLines[p.task] ?? []
+    const next = p.done ? lines : [...lines, p.message].slice(-400)
+    set({ tasks: { ...state.tasks, [p.task]: p }, taskLines: { ...state.taskLines, [p.task]: next } })
+  })
+  api.onGaming((gaming) => set({ gaming }))
+
+  const [settings, server, log, gaming] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.gamingState()])
+  set({ settings, server, log, gaming })
+}

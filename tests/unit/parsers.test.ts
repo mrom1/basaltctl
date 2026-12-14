@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { parseBenchTable } from '../../src/main/bench'
+import { driverMajor, parseRequirements } from '../../src/main/checks'
+import { explainExit } from '../../src/main/exitReasons'
+import { pickFfmpegAsset } from '../../src/main/fixes'
+import { findWatched, parseTasklist } from '../../src/main/gaming'
+import { parseGpuProcesses, parseSmiLine } from '../../src/main/gpu'
+import { parseNetstatListener } from '../../src/main/util/net'
+
+const line = (text: string): { t: number; text: string; stream: 'out' } => ({ t: 0, text, stream: 'out' })
+
+describe('explainExit', () => {
+  it('names missing CUDA DLLs for STATUS_DLL_NOT_FOUND, signed or not', () => {
+    expect(explainExit(-1073741515, [], false)).toMatch(/CUDA 13 runtime/)
+    expect(explainExit(3221225781, [], false)).toMatch(/CUDA 13 runtime/)
+  })
+
+  it('quotes the rejection for a refused config (exit 2), as seen with a BOM', () => {
+    const lines = [line('[server] error: --config: not valid JSON: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)')]
+    expect(explainExit(2, lines, false)).toBe('Basalt refused the configuration: --config: not valid JSON: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)')
+  })
+
+  it("prefers Basalt's specific model error over its summary line (seen with an unknown flag)", () => {
+    const lines = [
+      line("[server] error: model 'unbound': --config C:\\Apps\\basalt\\basaltdeck\\e2e-bad.json: --no-such-flag is not an engine flag"),
+      line('[server] error: no model passed its checks'),
+      line('[server] stopped')
+    ]
+    expect(explainExit(2, lines, false)).toBe("Basalt refused the configuration: model 'unbound': --no-such-flag is not an engine flag")
+  })
+
+  it('recognises out-of-memory and port conflicts', () => {
+    expect(explainExit(1, [line('CUDA_ERROR_OUT_OF_MEMORY while allocating')], false)).toMatch(/out of memory/)
+    expect(explainExit(1, [line('OSError: [WinError 10048] Only one usage of each socket address is normally permitted')], false)).toMatch(/port/)
+  })
+
+  it('falls back to the last error-looking line and the exit code', () => {
+    expect(explainExit(255, [line('ok'), line('RuntimeError: boom'), line('bye')], true)).toBe('Basalt stopped unexpectedly (exit code 255): RuntimeError: boom')
+    expect(explainExit(1, [line('nothing useful')], false)).toBe('Basalt exited before the model was ready (exit code 1).')
+  })
+})
+
+describe('GPU readings', () => {
+  it('parses an nvidia-smi line, N/A fields as null', () => {
+    expect(parseSmiLine('0, NVIDIA GeForce RTX 5090, 182.29, 23928, 32607, 40, 49', 5)).toEqual({ t: 5, index: 0, name: 'NVIDIA GeForce RTX 5090', powerW: 182.29, memUsedMib: 23928, memTotalMib: 32607, utilPct: 40, tempC: 49 })
+    expect(parseSmiLine('0, X, [N/A], 100, 200, [N/A], 40', 0)?.powerW).toBeNull()
+    expect(parseSmiLine('garbage', 0)).toBeNull()
+  })
+
+  it('sums per-process VRAM and drops impossible values (the NVIDIA Overlay reported 101 GB)', () => {
+    const text = ['9824|NVIDIA Overlay|106006691840', '20168|basalt|19117604864', '20128|Wow|3812622336', '20128|Wow|1048576', 'junk'].join('\r\n')
+    expect(parseGpuProcesses(text, 32607)).toEqual([
+      { pid: 20168, name: 'basalt', dedicatedMib: 18232 },
+      { pid: 20128, name: 'Wow', dedicatedMib: 3637 }
+    ])
+  })
+})
+
+describe('netstat', () => {
+  it('finds the listener on a port, not a client connection to it', () => {
+    const text = [
+      'Active Connections',
+      '  Proto  Local Address          Foreign Address        State           PID',
+      '  TCP    127.0.0.1:52100        127.0.0.1:8090         ESTABLISHED     4242',
+      '  TCP    127.0.0.1:8090         0.0.0.0:0              LISTENING       23308',
+      '  TCP    0.0.0.0:18090          0.0.0.0:0              LISTENING       77'
+    ].join('\r\n')
+    expect(parseNetstatListener(text, 8090)).toBe(23308)
+    expect(parseNetstatListener(text, 9999)).toBeNull()
+  })
+})
+
+describe('other parsers', () => {
+  it("reads basalt-bench's markdown table, mean of mean ± stddev", () => {
+    const table = ['| test      |           t/s | accept % | draft len |', '| --------- | ------------: | -------: | --------: |', '| pp16384   | 27431 ± 10033 |        - |         - |', '| tg conv   |       462 ± 7 |     66.5 |      2.37 |', '| tg struct |  1,108.5      |     92.9 |      6.80 |'].join('\n')
+    expect(parseBenchTable(table)).toEqual({ pp16384: 27431, 'tg conv': 462, 'tg struct': 1108.5 })
+  })
+
+  it('reads pinned requirements and driver branches', () => {
+    expect(parseRequirements('# comment\nnumpy==2.5.3\njinja2 == 3.1.6  # pinned\n-r other.txt\npillow==12.3.0; sys_platform == "win32"\n')).toEqual([
+      { name: 'numpy', version: '2.5.3' }, { name: 'jinja2', version: '3.1.6' }, { name: 'pillow', version: '12.3.0' }
+    ])
+    expect(driverMajor('617.42')).toBe(617)
+    expect(driverMajor('n/a')).toBeNull()
+  })
+
+  it('picks the newest FFmpeg 6-9 shared win64 build', () => {
+    const a = (name: string): { name: string; browser_download_url: string; size: number } => ({ name, browser_download_url: name, size: 1 })
+    const pick = pickFfmpegAsset([a('ffmpeg-master-latest-win64-gpl-shared.zip'), a('ffmpeg-n7.1-latest-win64-gpl-shared-7.1.zip'), a('ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip'), a('ffmpeg-n9.0-latest-win64-lgpl-9.0.zip'), a('ffmpeg-n10.0-latest-win64-gpl-shared-10.0.zip')])
+    expect(pick?.name).toBe('ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip')
+  })
+
+  it('finds watched games in tasklist output, with or without .exe', () => {
+    const running = parseTasklist('"Wow.exe","20128","Console","1","3,812,622 K"\r\n"dwm.exe","2036","Console","1","100 K"\r\n')
+    expect(findWatched(['UnrealEditor.exe', 'wow'], running)).toBe('wow')
+    expect(findWatched(['UnrealEditor.exe'], running)).toBeNull()
+  })
+})

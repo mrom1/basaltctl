@@ -23,70 +23,85 @@ engine: profiles per model and use, start/stop, Basalt updates, an energy and co
 Electron + electron-vite, React, TypeScript, plain CSS (Basalt's tokens), zod for the settings file, vitest,
 electron-builder `portable` target.
 
+## Where things are
+
+| Area | Main process | Page |
+|---|---|---|
+| Settings file | `paths.ts`, `settingsStore.ts`, `shared/settings.ts` | Settings |
+| Profiles → Basalt config | `profiles.ts` | Profiles |
+| Server process, readiness, failures, watchdog | `server.ts`, `exitReasons.ts`, `util/net.ts` | Server |
+| Embedded Basalt page | `view.ts` (a `WebContentsView` in its own session) | Server → Basalt page |
+| GPU readings, VRAM per program | `gpu.ts` | Server |
+| Startup checks and fixes | `checks.ts`, `fixes.ts` | Checks |
+| Basalt updates and rollback | `updates.ts`, `util/download.ts` | Updates |
+| Energy and cost | `energy.ts` | Energy |
+| Client settings and test request | `clients.ts` | Clients |
+| Model files, checksums, HF updates | `models.ts` | Models |
+| Benchmarks | `bench.ts` | Profiles → Benchmark |
+| Gaming mode | `gaming.ts` | Settings |
+| Tray, close to tray, start with Windows | `tray.ts`, `ipc.ts` | Settings |
+
 ## Milestones
 
 ### M0 — Scaffold ✅
-Shell with Basalt's look (title bar with native caption buttons, nav, status bar), settings file next to the exe
-with BOM-tolerant reading and move-aside on corruption, Basalt folder picker with `basalt.exe --version` check,
-portable exe build. Tests: settings location, settings store.
+Shell with Basalt's look, settings file next to the exe (BOM-tolerant, moved aside when invalid), Basalt folder
+check, portable exe build.
 
-### M1 — Profiles
-- A profile = one Basalt model entry plus server settings: pack path, alias, `kv`, `max-context`, `max-running`,
-  `vram-reserve-mib`, `ple-io`, `vision`, `conversation-cache-mib`, `idle-unload`, port, plus free-form extra flags.
-- Several profiles may use the same pack (gaming / full speed). Basalt refuses two entries sharing a pack in one
-  config ("two entries sharing a cache directory"), so each start writes a config for **one** profile.
-- Configs are written UTF-8 **without BOM** (Basalt exits with "Unexpected UTF-8 BOM" otherwise).
-- Built-in starter profiles for the Unbound Q8 pack: *Full* and *Gaming* (values from the 2026-12-14 benchmarks in
-  `docs/verified.md`).
-- Validate values against the model's limits where known (Qwen4-35B-A3B: context ≤ 1,048,576; `max-running` 1–64).
+### M1 — Profiles ✅
+- A profile is one Basalt model entry plus server settings; extra engine flags go through as given.
+- Each start writes a config for **one** profile to `<basalt>\basaltdeck\<profile id>.json` (Basalt refuses two
+  entries sharing a pack). The path is stable because Basalt keeps lifetime token totals next to the config.
+- UTF-8 without BOM. Starter profiles (Full speed, Gaming) per pack; import of existing v2 configs; live preview
+  of the generated config.
 
-### M2 — Server
-- Start/stop/restart with the selected profile (`bin\basalt.exe serve --config <generated>`), from the Basalt
-  folder. Stop kills the process tree (the Python server and the engine).
-- Readiness: poll `/health` until `loaded`; while loading show `load.percent`.
-- If the process exits before ready, show the captured console output and the exit code, with known codes
-  explained (`-1073741515` = CUDA DLLs missing; exit 2 = config rejected).
-- When ready, embed Basalt's page (`http://127.0.0.1:<port>/`) in a `WebContentsView` below the title bar.
-- Keep the last N runs' console logs.
+### M2 — Server ✅
+- Start/stop/restart; stop ends the process tree. Readiness from `/health` (`loaded`, `percent`).
+- Failures explained in plain language from the exit code and the log (missing CUDA DLLs, refused config with
+  Basalt's specific reason, out of memory, port in use, engine crash).
+- Basalt's page embedded when ready; console log; the last 5 runs with their logs; VRAM per program.
+- A Basalt the app did not start is detected ("running outside BasaltDeck"), shown, and can be stopped.
+- Closing the app stops the server.
 
-### M3 — Startup checks
-Before a start, and on a Check button: NVIDIA driver ≥ R580 (`nvidia-smi`), GPU compute capability 12.x,
-`cudart64_13.dll` and `cublas64_13.dll` on PATH, `.venv` present with `requirements.txt` installed, port free,
-pack file exists (optional SHA-256 against the repo's list), free VRAM and RAM against the profile's needs,
-FFmpeg for video (optional, offer download of a shared build).
+### M3 — Startup checks ✅
+Basalt runs, GPU and driver (Blackwell, R580+), CUDA 13 DLLs on PATH (with a hint when CUDA is installed but not
+on PATH), `.venv` against `requirements.txt` versions, port, model file, free VRAM and RAM, FFmpeg. One-click
+fixes: create/update the `.venv`, download FFmpeg (BtbN shared build) into `bin`.
 
-### M4 — Basalt updates
-- Check `https://api.github.com/repos/jesdga95/basalt/releases/latest`; show the release's changelog.
-- Update: download `basalt-vX.Y.Z-windows-x64.zip`, extract to a staging folder, swap `bin`, `serve`, `tools`,
-  `data`, `docs`, `requirements.txt`, licences. Keep `.venv`, configs and model folders. Re-run
-  `pip install -r requirements.txt` when it changed.
-- Keep the previous version for one-click rollback.
-- Warn when `docs/basalt-file-changelog.md` changed (packs may need re-downloading).
-- The server must be stopped for the swap.
+### M4 — Basalt updates ✅
+Releases from GitHub with notes; install any release (newer or older); swap of the release's top-level items on
+one volume with undo on failure; `.venv`, `basaltdeck` and models never touched; previous version kept for
+rollback (rollback is itself undoable); `pip install` when `requirements.txt` changed; warning flag when the pack
+format changelog changed. A running server is stopped and started again around it.
 
-### M5 — Energy and cost
-- Sample GPU power (`nvidia-smi --query-gpu=power.draw`) once a second while Basalt runs; aggregate per hour.
-- Settings: price per kWh, currency, "rest of system" watts added while Basalt runs (GPU power excludes CPU/RAM).
-- Show kWh and cost per day/week/month, Wh per 1M generated tokens (tokens from `/metrics` `totals`), and the API-
-  price equivalent from Basalt's own pricing settings.
-- Caveat in the UI: a game on the same GPU is counted too.
+### M5 — Energy and cost ✅
+GPU power from one long-running `nvidia-smi -lms 1000`, integrated per hour while Basalt runs, plus fixed
+rest-of-PC watts; tokens from `/metrics` totals (deltas, restart-safe). Today / 7 days / month / all time, 30-day
+chart, kWh per million tokens (after 10k tokens), the same tokens at API prices.
 
-### M6 — Clients
-Copyable settings for Claude Code (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`,
-`ANTHROPIC_DEFAULT_HAIKU_MODEL`), Hermes, Pi and Open WebUI (OpenAI base URL `http://127.0.0.1:<port>/v1`), and a
-Test button that sends one short request and shows the reply, time to first token and speed.
+### M6 — Clients ✅
+Endpoint details; ready-to-paste settings for Claude Code (PowerShell env vars), Hermes (`providers:` block of
+its config.yaml), OpenAI-compatible clients; a streamed test request with time to first token and speed. Network
+addresses when the profile allows network access.
 
-### Phase 2
-- Automatic gaming mode: detect configured game processes or any fullscreen app; switch to a lighter profile or
-  unload, and back afterwards.
-- Watchdog: restart on crash; Windows notifications for crashes and failed starts.
-- Stats history across restarts (tokens, requests, speed per day).
-- Benchmark history: `basalt-bench` per profile, results kept for comparing settings and Basalt versions.
-- Model library: `.basalt` files with size and checksum state; Hugging Face revision check for newer packs.
-- Network access: listen on the LAN with an auto-generated API key (Basalt refuses `0.0.0.0` without one).
-- Tray icon, start with Windows.
+### Phase 2 ✅ (first versions)
+- Gaming mode: watched executables (polled every 10 s); stop Basalt or switch to a gaming profile, restore after.
+  Fullscreen detection is not done (needs native code).
+- Watchdog: restart after a crash (3 per 10 min), Windows notifications.
+- Usage history across restarts: part of the energy history (tokens and requests per hour).
+- Benchmarks per profile with history (basalt-bench, server stopped around it).
+- Model library: packs with size, users, checksum verify against the `hf download` record, Hugging Face update
+  check (compares the LFS SHA-256 on the main branch).
+- Network access per profile with a generated API key passed via `--api-key-file`.
+- Tray icon with start/stop, close to tray, start with Windows (packaged exe), start the active profile on launch.
+
+## Next ideas
+- Render release notes as Markdown.
+- Download model packs from Hugging Face inside the app (with progress and checksum).
+- Fullscreen-app detection for gaming mode.
+- Per-profile energy split.
 
 ## Known trade-offs
 - The portable exe (≈106 MB) unpacks itself to `%TEMP%` on every start, which adds a few seconds. Accepted for
   the one-file requirement.
 - The exe is unsigned; SmartScreen may warn on first run.
+- The renderer bundle includes zod (≈850 kB JS); irrelevant for a local desktop app.

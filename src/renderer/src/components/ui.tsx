@@ -1,0 +1,158 @@
+import { useState, type ReactNode } from 'react'
+import type { TaskProgress } from '@shared/ipc'
+
+export function Section({ label, aside, children }: { label: ReactNode; aside?: ReactNode; children: ReactNode }): React.JSX.Element {
+  return (
+    <section className="section">
+      <div className="section-head">
+        <h2 className="label">{label}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export function Button({ children, onClick, disabled, kind = 'accent', title }: { children: ReactNode; onClick?: () => void | Promise<unknown>; disabled?: boolean; kind?: 'accent' | 'ghost' | 'danger'; title?: string }): React.JSX.Element {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      className={`btn ${kind}`}
+      title={title}
+      disabled={disabled || busy}
+      onClick={async () => {
+        if (!onClick) return
+        setBusy(true)
+        try {
+          await onClick()
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function Field({ label, hint, children, wide }: { label: string; hint?: ReactNode; children: ReactNode; wide?: boolean }): React.JSX.Element {
+  return (
+    <label className={`field-row${wide ? ' wide' : ''}`}>
+      <span className="field-label">{label}</span>
+      <span className="field-control">{children}</span>
+      {hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  )
+}
+
+export function NumberInput({ value, onChange, min, max, step, placeholder, nullable }: { value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }): React.JSX.Element {
+  return (
+    <input
+      className="input mono"
+      type="number"
+      value={value ?? ''}
+      min={min}
+      max={max}
+      step={step}
+      placeholder={placeholder}
+      onChange={(e) => {
+        const raw = e.target.value
+        if (raw === '') return onChange(nullable ? null : (min ?? 0))
+        const v = Number(raw)
+        if (Number.isFinite(v)) onChange(v)
+      }}
+    />
+  )
+}
+
+export function TextInput({ value, onChange, placeholder, mono }: { value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean }): React.JSX.Element {
+  return <input className={`input${mono ? ' mono' : ''}`} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+}
+
+export function Select<T extends string>({ value, options, onChange }: { value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }): React.JSX.Element {
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value as T)}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  )
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode }): React.JSX.Element {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="toggle-box" aria-hidden />
+      <span>{label}</span>
+    </label>
+  )
+}
+
+export function Tabs<T extends string>({ value, tabs, onChange }: { value: T; tabs: { id: T; label: string; count?: ReactNode }[]; onChange: (v: T) => void }): React.JSX.Element {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}>
+          {t.label}
+          {t.count !== undefined ? <span className="tab-count">{t.count}</span> : null}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Progress({ task }: { task: TaskProgress | undefined }): React.JSX.Element | null {
+  if (!task) return null
+  const pct = task.fraction === null ? null : Math.round(task.fraction * 100)
+  return (
+    <div className="progress">
+      <div className="progress-track">
+        <div className={`progress-fill${pct === null && !task.done ? ' indeterminate' : ''}${task.error ? ' err' : ''}`} style={{ width: pct === null ? (task.done ? '100%' : '30%') : `${pct}%` }} />
+      </div>
+      <div className={`note${task.error ? ' err' : task.done ? ' ok' : ''}`}>{task.error ?? task.message}</div>
+    </div>
+  )
+}
+
+export function Copyable({ text, label = 'Copy' }: { text: string; label?: string }): React.JSX.Element {
+  const [done, setDone] = useState(false)
+  return (
+    <div className="copyable">
+      <pre className="code">{text}</pre>
+      <button
+        className="btn ghost small"
+        onClick={async () => {
+          await window.api.copy(text)
+          setDone(true)
+          setTimeout(() => setDone(false), 1500)
+        }}
+      >
+        {done ? 'Copied' : label}
+      </button>
+    </div>
+  )
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GiB`
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MiB`
+  return `${(bytes / 1024).toFixed(0)} KiB`
+}
+
+export function formatNumber(n: number, digits = 0): string {
+  return n.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits })
+}
+
+export function formatTokens(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`
+  return String(Math.round(n))
+}
+
+export function errorText(error: unknown): string {
+  const message = (error as Error)?.message ?? String(error)
+  // ipcRenderer.invoke wraps main-process errors: "Error invoking remote method 'x': Error: message".
+  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+}

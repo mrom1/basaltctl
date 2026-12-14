@@ -1,11 +1,62 @@
-import type { Settings, SettingsPatch } from './settings'
+import type { BenchResult, Profile, Settings, SettingsPatch } from './settings'
 
 export const Channels = {
   appInfo: 'app:info',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   dialogPickFolder: 'dialog:pick-folder',
-  basaltInspect: 'basalt:inspect'
+  dialogPickFile: 'dialog:pick-file',
+  basaltInspect: 'basalt:inspect',
+  clipboardWrite: 'clipboard:write',
+  openExternal: 'shell:open-external',
+  openPath: 'shell:open-path',
+
+  profilesSave: 'profiles:save',
+  profilesDelete: 'profiles:delete',
+  profilesStarters: 'profiles:starters',
+  profilesImport: 'profiles:import',
+  profilesConfigPreview: 'profiles:config-preview',
+
+  serverState: 'server:state',
+  serverLog: 'server:log',
+  serverStart: 'server:start',
+  serverStop: 'server:stop',
+  serverRestart: 'server:restart',
+  serverStopExternal: 'server:stop-external',
+  serverGetLog: 'server:get-log',
+  serverRuns: 'server:runs',
+  viewBounds: 'view:bounds',
+  viewReload: 'view:reload',
+
+  gpuSample: 'gpu:sample',
+  gpuProcesses: 'gpu:processes',
+
+  checksRun: 'checks:run',
+  checksFix: 'checks:fix',
+  task: 'task:progress',
+
+  updatesCheck: 'updates:check',
+  updatesInstall: 'updates:install',
+  updatesRollback: 'updates:rollback',
+  updatesPrevious: 'updates:previous',
+
+  energySummary: 'energy:summary',
+  energyReset: 'energy:reset',
+
+  clientsInfo: 'clients:info',
+  clientsTest: 'clients:test',
+
+  modelsScan: 'models:scan',
+  modelsVerify: 'models:verify',
+  modelsCheckRemote: 'models:check-remote',
+
+  benchRun: 'bench:run',
+  benchCancel: 'bench:cancel',
+
+  appSystem: 'app:system',
+  appSetLoginItem: 'app:set-login-item',
+  lanKeyRegenerate: 'lan:regenerate-key',
+  gamingState: 'gaming:state'
 } as const
 
 export interface AppInfo {
@@ -27,11 +78,276 @@ export interface BasaltInstall {
   error: string | null
 }
 
+// ---- Server -------------------------------------------------------------------------------
+
+export type ServerStatus = 'stopped' | 'starting' | 'ready' | 'stopping' | 'failed' | 'external'
+
+export interface ServerState {
+  status: ServerStatus
+  profileId: string | null
+  profileName: string | null
+  port: number | null
+  /** The page and API need this key (network access on). */
+  apiKey: string | null
+  pid: number | null
+  startedAt: number | null
+  readyAt: number | null
+  /** Load progress while starting, 0-100, when Basalt reports it. */
+  loadPercent: number | null
+  exitCode: number | null
+  /** Plain-language reason for a failed start or a crash. */
+  error: string | null
+  /** Why the server is stopping or restarting, when it was not the user (gaming mode, watchdog). */
+  reason: string | null
+}
+
+export interface LogLine {
+  /** Milliseconds since the epoch. */
+  t: number
+  text: string
+  stream: 'out' | 'err' | 'app'
+}
+
+export interface RunRecord {
+  id: string
+  profileName: string
+  startedAt: number
+  endedAt: number | null
+  exitCode: number | null
+  error: string | null
+  lines: LogLine[]
+}
+
+export interface ViewBounds {
+  visible: boolean
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+// ---- GPU ----------------------------------------------------------------------------------
+
+export interface GpuSample {
+  t: number
+  index: number
+  name: string
+  powerW: number | null
+  memUsedMib: number
+  memTotalMib: number
+  utilPct: number | null
+  tempC: number | null
+}
+
+export interface GpuProcess {
+  pid: number
+  name: string
+  dedicatedMib: number
+}
+
+// ---- Checks -------------------------------------------------------------------------------
+
+export type CheckStatus = 'ok' | 'warn' | 'fail' | 'info'
+
+export interface CheckResult {
+  id: string
+  label: string
+  status: CheckStatus
+  detail: string
+  /** A fix BasaltDeck can run, e.g. "install-venv". */
+  fix: string | null
+  fixLabel: string | null
+}
+
+export interface TaskProgress {
+  task: string
+  /** 0-1, or null when unknown. */
+  fraction: number | null
+  message: string
+  done: boolean
+  error: string | null
+}
+
+// ---- Updates ------------------------------------------------------------------------------
+
+export interface ReleaseInfo {
+  version: string
+  tag: string
+  publishedAt: string
+  notes: string
+  assetUrl: string | null
+  assetSize: number | null
+  url: string
+}
+
+export interface UpdateCheck {
+  installed: string | null
+  latest: ReleaseInfo | null
+  /** Releases newer than the installed one, newest first. */
+  newer: ReleaseInfo[]
+  /** All recent releases, newest first, to install a specific one. */
+  releases: ReleaseInfo[]
+  error: string | null
+}
+
+export interface PreviousInstall {
+  version: string
+  dir: string
+}
+
+// ---- Energy -------------------------------------------------------------------------------
+
+export interface EnergyPeriod {
+  label: string
+  kwh: number
+  cost: number
+  hours: number
+  promptTokens: number
+  outputTokens: number
+  apiCost: number
+}
+
+export interface EnergySummary {
+  currency: string
+  periods: EnergyPeriod[]
+  /** Last 30 days, oldest first. */
+  days: { day: string; kwh: number; outputTokens: number }[]
+  /** Wh per million output tokens over everything recorded; null without tokens. */
+  whPerMillion: number | null
+  /** Current draw being counted: GPU + rest of system, W; null when Basalt is not running. */
+  liveWatts: number | null
+}
+
+// ---- Clients ------------------------------------------------------------------------------
+
+export interface ClientsInfo {
+  port: number
+  alias: string
+  contextLength: number
+  apiKey: string | null
+  lan: boolean
+  lanAddresses: string[]
+  running: boolean
+}
+
+export interface ClientTestResult {
+  ok: boolean
+  reply: string
+  ttftMs: number | null
+  totalMs: number
+  outputTokens: number | null
+  tokensPerSecond: number | null
+  error: string | null
+}
+
+// ---- Models -------------------------------------------------------------------------------
+
+export interface PackInfo {
+  path: string
+  name: string
+  sizeBytes: number
+  modifiedAt: number
+  /** SHA-256 from the Hugging Face download metadata next to it, when there is one. */
+  expectedSha256: string | null
+  repo: string | null
+  usedBy: string[]
+}
+
+export interface VerifyResult {
+  path: string
+  sha256: string
+  matches: boolean | null
+}
+
+export interface RemoteCheck {
+  path: string
+  repo: string
+  /** The remote file's SHA-256 on the main branch, or null when the file is not there. */
+  remoteSha256: string | null
+  updateAvailable: boolean | null
+  error: string | null
+}
+
+// ---- System -------------------------------------------------------------------------------
+
+export interface SystemInfo {
+  loginItem: boolean
+  canSetLoginItem: boolean
+}
+
+export interface GamingState {
+  /** The watched executable that is running, if any. */
+  detected: string | null
+  /** BasaltDeck changed the server for the game and will restore it afterwards. */
+  active: boolean
+}
+
 /** The whole surface the renderer can reach, exposed as window.api by the preload. */
 export interface Api {
   appInfo(): Promise<AppInfo>
   getSettings(): Promise<Settings>
   updateSettings(patch: SettingsPatch): Promise<Settings>
   pickFolder(title: string): Promise<string | null>
+  pickFile(title: string, extensions: string[]): Promise<string | null>
   inspectBasalt(dir: string): Promise<BasaltInstall>
+  copy(text: string): Promise<void>
+  openExternal(url: string): Promise<void>
+  openPath(path: string): Promise<void>
+
+  saveProfile(profile: Profile): Promise<Settings>
+  deleteProfile(id: string): Promise<Settings>
+  addStarterProfiles(modelPath: string): Promise<Settings>
+  importConfig(path: string): Promise<{ settings: Settings; imported: number; error: string | null }>
+  configPreview(profile: Profile): Promise<string>
+
+  serverState(): Promise<ServerState>
+  serverStart(profileId: string): Promise<ServerState>
+  serverStop(): Promise<ServerState>
+  serverRestart(): Promise<ServerState>
+  /** Stops a Basalt this app did not start (status "external"). */
+  serverStopExternal(): Promise<ServerState>
+  serverLog(): Promise<LogLine[]>
+  serverRuns(): Promise<RunRecord[]>
+  setViewBounds(bounds: ViewBounds): void
+  reloadView(): void
+
+  gpuProcesses(): Promise<GpuProcess[]>
+
+  runChecks(profileId: string | null): Promise<CheckResult[]>
+  runFix(fix: string): Promise<void>
+
+  checkUpdates(): Promise<UpdateCheck>
+  installRelease(version: string): Promise<void>
+  rollback(): Promise<void>
+  previousInstall(): Promise<PreviousInstall | null>
+
+  energySummary(): Promise<EnergySummary>
+  resetEnergy(): Promise<Settings>
+
+  clientsInfo(): Promise<ClientsInfo | null>
+  testClient(): Promise<ClientTestResult>
+
+  scanModels(): Promise<PackInfo[]>
+  verifyModel(path: string): Promise<VerifyResult>
+  checkModelRemote(path: string): Promise<RemoteCheck>
+
+  runBenchmark(profileId: string): Promise<BenchResult>
+  cancelBenchmark(): Promise<void>
+
+  systemInfo(): Promise<SystemInfo>
+  setLoginItem(enabled: boolean): Promise<SystemInfo>
+  regenerateLanKey(): Promise<Settings>
+  gamingState(): Promise<GamingState>
+
+  onServerState(cb: (state: ServerState) => void): () => void
+  onServerLog(cb: (lines: LogLine[]) => void): () => void
+  onGpuSample(cb: (samples: GpuSample[]) => void): () => void
+  onTask(cb: (p: TaskProgress) => void): () => void
+  onSettings(cb: (s: Settings) => void): () => void
+  onGaming(cb: (g: GamingState) => void): () => void
 }
+
+export const EventChannels = {
+  settingsChanged: 'settings:changed',
+  gamingChanged: 'gaming:changed'
+} as const
