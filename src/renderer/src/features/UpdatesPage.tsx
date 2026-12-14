@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
+import { Markdown } from '../components/Markdown'
 import { Button, errorText, Progress, Section } from '../components/ui'
 import { clearTask, setAppUpdate, useApp, useTaskLines } from '../store'
 
@@ -63,7 +64,7 @@ function AppUpdateSection(): React.JSX.Element {
             {latest.notes ? <Button kind="ghost" onClick={() => setShowNotes(!showNotes)}>{showNotes ? 'Hide notes' : 'What\'s new'}</Button> : null}
           </div>
           {check.downloaded && running ? <div className="note">Basalt is running: it stops for the restart and starts again with the same profile.</div> : null}
-          {showNotes ? <pre className="notes">{latest.notes}</pre> : null}
+          {showNotes ? <Markdown className="notes" text={latest.notes} /> : null}
         </>
       ) : null}
     </Section>
@@ -169,7 +170,7 @@ export function UpdatesPage({ onInstalled }: { onInstalled: () => void }): React
                     {cmp !== 0 && r.assetUrl ? <Button kind={cmp > 0 ? 'accent' : 'ghost'} disabled={busy} onClick={() => install(r)}>{cmp > 0 ? 'Install' : 'Install older'}</Button> : null}
                   </div>
                 </div>
-                {notes === r.version ? <pre className="notes">{r.notes}</pre> : null}
+                {notes === r.version ? <Markdown className="notes" text={r.notes} /> : null}
               </div>
             )
           })}
