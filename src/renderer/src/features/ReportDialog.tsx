@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
+import { GITHUB_REPO } from '@shared/branding'
 import type { ProblemReport } from '@shared/ipc'
 import { Button, errorText } from '../components/ui'
 import { setOverlay, useApp } from '../store'
 
+const ISSUES_URL = `https://github.com/${GITHUB_REPO}/issues`
+
 /**
  * Report a problem: the user describes it, basaltctl collects the state and the end of its log, and the
- * whole report is shown before anything happens with it. Then: a GitHub issue (the file is saved to
- * Downloads to attach), a file to send some other way, or, with diagnostics on, straight to the developer.
+ * whole report is shown before anything happens with it. Then it is saved as a file (for an issue the
+ * user opens on GitHub themselves, or to send some other way), or, with diagnostics on, sent to the developer.
  */
 export function ReportDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const diag = useApp((s) => s.diag)
@@ -75,12 +78,7 @@ export function ReportDialog({ onClose }: { onClose: () => void }): React.JSX.El
             {error ? <div className="banner err">{error}</div> : null}
             {done ? <div className="note ok">{done}</div> : null}
             <div className="row wrap" style={{ marginTop: 16 }}>
-              <Button disabled={busy} title="Saves the report to Downloads and opens a new issue on GitHub with the summary filled in; you attach the file there."
-                onClick={() => run(async () => {
-                  const path = await window.api.openReportIssue(report)
-                  setDone(`Saved to ${path}. A GitHub issue opened in your browser: drag the file into it, then submit.`)
-                })}>Open a GitHub issue</Button>
-              <Button kind="ghost" disabled={busy} onClick={() => run(async () => {
+              <Button disabled={busy} onClick={() => run(async () => {
                 const path = await window.api.saveReport(report)
                 if (path) setDone(`Saved to ${path}.`)
               })}>Save as file…</Button>
@@ -98,6 +96,12 @@ export function ReportDialog({ onClose }: { onClose: () => void }): React.JSX.El
               }}>Back</Button>
               <Button kind="ghost" onClick={onClose}>Close</Button>
             </div>
+            <p className="muted small" style={{ marginTop: 18, maxWidth: 860 }}>
+              To report it on GitHub, save the file, then open a new issue on{' '}
+              <button className="link" onClick={() => window.api.openExternal(ISSUES_URL)}>github.com/{GITHUB_REPO}/issues</button>: describe the problem
+              and attach the file (drag it into the text box). Issues there are public, so look through the file first. You can also send the file to the
+              developer some other way.
+            </p>
           </>
         )}
       </div>

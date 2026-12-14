@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { GITHUB_REPO } from '@shared/branding'
 import type { CheckResult, DiagStatus, ProblemReport, ProblemReportInput, RunRecord, ServerState } from '@shared/ipc'
 import type { PendingDownload, Settings } from '@shared/settings'
 import type { DiagEvent } from './logger'
-import { redactText, redactValue, type RedactContext } from './redact'
+import { redactText, type RedactContext } from './redact'
 
 // A problem report: what the user wrote plus the state of the app and the end of its log, as one text
 // file. It is built and shown in full before anything happens with it; everything in it went through
@@ -68,6 +67,7 @@ export function buildReport(parts: ReportParts, ctx: RedactContext, now: number,
     `basaltctl problem report ${id}`,
     `Created ${new Date(now).toISOString()}`,
     'Private parts (keys, tokens, your user name in paths, e-mail and network addresses) were removed.',
+    '',
     section('What happened', input.what),
     section('What was expected', input.expected),
     // Filled in after filtering: the user typed it so they can be reached, an e-mail address included.
@@ -85,29 +85,10 @@ export function buildReport(parts: ReportParts, ctx: RedactContext, now: number,
   const contact = input.contact.replace(/\s+/g, ' ').trim().slice(0, 200)
   const text = redactLines(raw.replace(/\r/g, ''), ctx).replace(CONTACT_SLOT, () => contact)
   const fileName = `basaltctl-report-${id}.txt`
-  return { id, createdAt: now, fileName, text, issueUrl: issueUrl(id, fileName, redactValue(input, ctx), parts, ctx) }
+  return { id, createdAt: now, fileName, text }
 }
 
 /** Filters line by line, so the length cap applies per line, not to the whole report. */
 function redactLines(text: string, ctx: RedactContext): string {
   return text.split('\n').map((l) => redactText(l, ctx)).join('\n')
-}
-
-const ISSUE_BODY_MAX = 6000
-
-export function issueUrl(id: string, fileName: string, input: ProblemReportInput, parts: ReportParts, ctx: RedactContext): string {
-  const s = parts.system
-  const failing = parts.checks.filter((c) => c.status === 'fail' || c.status === 'warn').map((c) => `- ${c.status}: ${c.label}: ${c.detail}`)
-  const env = ['basaltctl', 'basalt', 'windows', 'gpu'].filter((k) => s[k] !== undefined).map((k) => `- ${k}: ${String(s[k])}`)
-  let body = [
-    '### What happened', input.what.trim() || '_(not filled in)_', '',
-    '### What was expected', input.expected.trim() || '_(not filled in)_', '',
-    '### Environment', ...env, '',
-    ...(failing.length ? ['### Checks that are not OK', ...failing, ''] : []),
-    `Report ${id}. **Please attach \`${fileName}\`** (it is in your Downloads folder; drag it into this box). It holds the log and settings, with private parts removed; have a look before attaching it.`
-  ].join('\n')
-  body = redactLines(body, ctx)
-  if (body.length > ISSUE_BODY_MAX) body = `${body.slice(0, ISSUE_BODY_MAX)}\n…`
-  const title = input.what.trim().split('\n')[0]?.slice(0, 80) || `Problem report ${id}`
-  return `https://github.com/${GITHUB_REPO}/issues/new?${new URLSearchParams({ title: redactText(title, ctx), body })}`
 }

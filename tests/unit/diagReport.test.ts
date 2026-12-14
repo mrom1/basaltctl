@@ -33,29 +33,11 @@ describe('problem report', () => {
     expect(r.text).not.toMatch(/SuperSecret|Users\\alex|a{64}/)
   })
 
-  it('keeps the contact as typed (the user wants to be reached), on one line, but not in the public issue', () => {
+  it('keeps the contact as typed (the user wants to be reached), on one line', () => {
     const r = buildReport(parts(), ctx, 0, 'R-TEST01')
     expect(r.text).toContain('## Contact\n\nalex@example.org\n')
-    expect(r.issueUrl).not.toContain('example.org')
     const multi = buildReport(parts({ input: { what: 'x', expected: '', contact: 'a\n## Settings\nb' } }), ctx, 0)
     expect(multi.text).toContain('## Contact\n\na ## Settings b\n')
-  })
-
-  it('opens a GitHub issue with a short summary and asks for the file', () => {
-    const r = buildReport(parts(), ctx, 0, 'R-TEST01')
-    const url = new URL(r.issueUrl)
-    expect(url.origin + url.pathname).toBe('https://github.com/mrom1/basaltctl/issues/new')
-    const body = url.searchParams.get('body')!
-    expect(url.searchParams.get('title')).toBe('It crashed when I loaded %USERPROFILE%\\m.basalt')
-    expect(body).toContain('- gpu: RTX 5090 32 GB')
-    expect(body).toContain('- warn: GPU: old driver')
-    expect(body).toContain('basaltctl-report-R-TEST01.txt')
-    expect(body).not.toContain('alex')
-  })
-
-  it('keeps the issue link short even with a long description', () => {
-    const r = buildReport(parts({ input: { what: 'x '.repeat(20_000), expected: '', contact: '' } }), ctx, 0)
-    expect(r.issueUrl.length).toBeLessThan(25_000)
   })
 
   it('makes short readable ids', () => {

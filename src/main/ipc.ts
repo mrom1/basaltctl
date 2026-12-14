@@ -527,17 +527,9 @@ export function registerIpc(svc: Services): IpcHandle {
     const r = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
     if (r.canceled || !r.filePath) return null
     await writeFile(r.filePath, report.text, 'utf8')
+    shell.showItemInFolder(r.filePath)
     log.info('report.saved', report.id)
     return r.filePath
-  })
-  handle(Channels.reportIssue, async (_e, report: ProblemReport) => {
-    const path = join(app.getPath('downloads'), report.fileName)
-    await writeFile(path, report.text, 'utf8')
-    shell.showItemInFolder(path)
-    if (!report.issueUrl.startsWith('https://github.com/')) throw new Error('Not a GitHub link.')
-    await shell.openExternal(report.issueUrl)
-    log.info('report.issue', report.id)
-    return path
   })
   handle(Channels.reportSend, async (_e, report: ProblemReport) => {
     if (!diag.status().on) throw new Error('Diagnostics are off: save the report or open a GitHub issue instead.')

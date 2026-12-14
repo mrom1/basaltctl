@@ -94,7 +94,7 @@ addresses when the profile allows network access.
   (`models.downloads`) and listed on the Models page and in the setup with Pause, Resume and Discard,
   independent of the Add model form, so they survive page changes, restarts and crashes.
 - Logs and diagnostics (`src/main/diag`, [docs/diagnostics.md](docs/diagnostics.md)): a filtered local log for
-  everyone; Help → Report a problem (shown in full, then a GitHub issue with the file, or a file); diagnostics to
+  everyone; Help → Report a problem (shown in full, then saved as a file to attach to an issue or send); diagnostics to
   Axiom only after pasting an Ed25519-signed code and confirming, per PC, until the code ends or is turned off.
   One public build; testers get preview versions through GitHub pre-releases (Settings → Include preview versions).
 - Watchdog: restart after a crash (3 per 10 min), Windows notifications.

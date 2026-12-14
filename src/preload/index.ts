@@ -93,7 +93,6 @@ const api: Api = {
   logUi: (level, event, msg, data) => ipcRenderer.send(Channels.diagUiLog, level, event, msg, data),
   buildReport: (input) => invoke(Channels.reportBuild, input),
   saveReport: (report) => invoke(Channels.reportSave, report),
-  openReportIssue: (report) => invoke(Channels.reportIssue, report),
   sendReport: (report) => invoke(Channels.reportSend, report),
 
   onServerState: (cb) => subscribe(Channels.serverState, cb),

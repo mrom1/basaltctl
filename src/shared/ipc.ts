@@ -87,7 +87,6 @@ export const Channels = {
   diagUiLog: 'diag:ui-log',
   reportBuild: 'report:build',
   reportSave: 'report:save',
-  reportIssue: 'report:issue',
   reportSend: 'report:send'
 } as const
 
@@ -478,8 +477,6 @@ export interface ProblemReport {
   fileName: string
   /** The whole report, as it would be saved or sent (already filtered). */
   text: string
-  /** A new GitHub issue with the summary filled in. */
-  issueUrl: string
 }
 
 /** The whole surface the renderer can reach, exposed as window.api by the preload. */
@@ -592,8 +589,6 @@ export interface Api {
   buildReport(input: ProblemReportInput): Promise<ProblemReport>
   /** Saves it where the user picks; null when cancelled. */
   saveReport(report: ProblemReport): Promise<string | null>
-  /** Saves it to Downloads, shows the file and opens a new GitHub issue to attach it to. Returns the file. */
-  openReportIssue(report: ProblemReport): Promise<string>
   /** With diagnostics on: sends it with the logs. */
   sendReport(report: ProblemReport): Promise<void>
 

@@ -5,14 +5,13 @@ Three levels, from nothing sent to detailed logs for testers:
 | | Who | What leaves the PC |
 |---|---|---|
 | **Local log** | every install | nothing: `%APPDATA%\basaltctl\logs\basaltctl.log` (5 MB, two older files kept) |
-| **Problem report** | anyone, from Help → Report a problem | only what the user sends after seeing it: a GitHub issue with the file attached, or a saved file |
+| **Problem report** | anyone, from Help → Report a problem | nothing by itself: the user saves the file and attaches it to an issue they open, or sends it some other way |
 | **Diagnostics** | testers with a code from the developer | detailed events to the developer's Axiom dataset, until the code ends or the tester turns it off |
 
 All three use the same filter (`src/main/diag/redact.ts`): keys and tokens (`hf_…`, `xaat-…`, `bctl-…`, `Bearer …`,
 `api_key=…`, `?token=…`), the user's profile folder (shown as `%USERPROFILE%`) and other users' folder names, e-mail
 and IP addresses (not loopback), the message text Basalt prints with `--debug`, and lines over 2000 characters are cut.
-Prompts and replies are never logged. The one exception is a report's contact field, kept as typed (it is not in the
-public issue).
+Prompts and replies are never logged. The one exception is a report's contact field, kept as typed.
 
 ## Diagnostics codes
 
@@ -125,7 +124,7 @@ versions, Windows, CPU and GPU, the checks, the server state and its last two ru
 downloads, the settings without secrets (no network key, no energy history, checksums only counted) and the last
 300 log lines, filtered. The whole text is shown first. Then:
 
-- **Open a GitHub issue**: saves `basaltctl-report-<id>.txt` to Downloads, shows it in Explorer and opens a new
-  issue with the summary (no contact, no log) filled in; the user drags the file in.
-- **Save as file…**: for sending it some other way.
+- **Save as file…**: `basaltctl-report-<id>.txt` where the user picks (Downloads by default), shown in Explorer.
+  Below it, a link to the repository's issues page explains that they can open an issue there and attach the file
+  (issues are public), or send it some other way. The app never creates or fills in an issue.
 - **Send to the developer**: only with diagnostics on; a `report` event with the whole text.

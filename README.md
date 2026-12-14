@@ -45,8 +45,8 @@ pre-releases) in Settings; the final version follows them by itself.
 
 **Logs and privacy.** basaltctl keeps a log on this PC (`%APPDATA%\basaltctl\logs`) with keys, tokens, your user
 name in paths, e-mail and network addresses removed; prompts and replies are never logged. Nothing is sent anywhere
-unless you choose to: **Report a problem** (behind the **?**) collects a report, shows all of it, and then opens a
-GitHub issue to attach it to or saves it as a file. Testers can turn on **diagnostics** with a signed code from the
+unless you choose to: **Report a problem** (behind the **?**) collects a report, shows all of it, and saves it as a
+file you can attach to an issue you open on this repository's issues page, or send some other way. Testers can turn on **diagnostics** with a signed code from the
 developer: detailed logs then go to the developer's log store until the code ends or they turn it off, with a local
 copy of everything sent. Details, the event list and how codes work: [docs/diagnostics.md](docs/diagnostics.md).
 
