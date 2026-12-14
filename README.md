@@ -72,6 +72,7 @@ $env:CDP_PORT = '9336'
 node tests/e2e/cdp.mjs eval "window.api.serverState()"
 node tests/e2e/cdp.mjs click Start          # buttons and labels by their text; inside the setup or tour when open
 node tests/e2e/cdp.mjs nav Energy
+node tests/e2e/cdp.mjs mouse ".nav button" Models   # a real mouse click: hits whatever is on top there
 node tests/e2e/cdp.mjs shot energy.png
 ```
 

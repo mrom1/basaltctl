@@ -69,8 +69,15 @@ export function Tour({ onPage, onClose }: { onPage: (p: PageId) => void; onClose
   // The card sits under the highlighted button, kept inside the window.
   const cardLeft = rect ? Math.min(Math.max(16, rect.left + rect.width / 2 - 190), window.innerWidth - 396) : 40
 
+  // A click beside the card ends the tour; on a page button it also goes there, as it would without the tour.
+  const clickBeside = (e: React.MouseEvent): void => {
+    if ((e.target as HTMLElement).closest('.tour-card')) return
+    const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('.nav button')) as HTMLElement | undefined
+    void close().then(() => under?.click())
+  }
+
   return (
-    <div className="tour">
+    <div className="tour" onClick={clickBeside}>
       {spot ? <div className="tour-spot" style={spot} /> : <div className="tour-dim" />}
       <div className="tour-card" style={{ left: cardLeft, top: (rect?.bottom ?? 60) + 18 }}>
         <div className="label">{i + 1} of {STEPS.length} · {step.title}</div>

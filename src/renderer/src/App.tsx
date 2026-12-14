@@ -54,11 +54,19 @@ export function App(): React.JSX.Element | null {
 
   const refreshInstall = useCallback(() => setInstallTick((n) => n + 1), [])
 
+  // The title bar stays usable above the setup and a problem report: going to a page leaves them, rather
+  // than changing the page hidden underneath.
+  const go = (p: PageId): void => {
+    setSetup(false)
+    setReporting(false)
+    setPage(p)
+  }
+
   if (!info || !settings) return null
 
   return (
     <div className="shell">
-      <TitleBar page={page} onPage={setPage} install={install} configured={basaltDir !== null} onTour={() => setTour(true)} onSetup={() => setSetup(true)} onReport={() => setReporting(true)} />
+      <TitleBar page={page} onPage={go}install={install} configured={basaltDir !== null} onTour={() => setTour(true)} onSetup={() => setSetup(true)} onReport={() => setReporting(true)} />
       <main className={`page${page === 'server' ? ' page-server' : ''}${page === 'profiles' ? ' page-split' : ''}${page === 'guide' ? ' page-split' : ''}`}>
         {info.warnings.map((w) => (
           <div className="banner" key={w}>{w}</div>

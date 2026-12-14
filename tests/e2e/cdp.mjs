@@ -82,6 +82,22 @@ try {
     if (res === null) throw new Error(`nothing to click starting with "${arg}"`)
     await new Promise((r) => setTimeout(r, 500))
     console.log(`clicked ${res}`)
+  } else if (cmd === 'mouse') {
+    // A real mouse click (press and release at the element's centre), with the browser's own hit testing,
+    // unlike .click(): an element covered by another one does not get it. arg is a CSS selector, extra an
+    // optional text the element must start with.
+    const box = await evaluate(s, `(() => {
+      const el = [...document.querySelectorAll(${JSON.stringify(arg)})].find((x) => x.offsetParent !== null && x.textContent.trim().startsWith(${JSON.stringify(extra ?? '')}))
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.outerHTML.slice(0, 120) }
+    })()`)
+    if (!box) throw new Error(`no visible element ${arg} "${extra ?? ''}"`)
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await s.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 })
+    }
+    await new Promise((r) => setTimeout(r, 500))
+    console.log(`mouse at ${Math.round(box.x)},${Math.round(box.y)}; topmost there: ${box.hit}`)
   } else if (cmd === 'errors') {
     // Reload the window and report what goes wrong while it starts.
     await s.send('Runtime.enable')
