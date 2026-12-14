@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, shell } from 'electron'
 import { PRODUCT_NAME } from '@shared/branding'
+import { appIconPath } from './tray'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 
@@ -17,6 +18,8 @@ const CSP =
 export function createMainWindow(devUrl: string | undefined, show = true): BrowserWindow {
   const window = new BrowserWindow({
     title: PRODUCT_NAME,
+    // The packaged exe carries the icon too; this also covers dev runs and the taskbar.
+    icon: appIconPath(),
     width: 1440,
     height: 900,
     minWidth: 1000,

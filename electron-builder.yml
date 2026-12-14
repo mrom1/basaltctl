@@ -4,10 +4,11 @@ asar: true
 files:
   - out/**/*
   - package.json
-  # The tray icon is read at run time.
-  - resources/icon.png
+  # The window and tray icon are read at run time.
+  - resources/icon.ico
 win:
   target: [portable]
-  icon: resources/icon.png
+  # Basalt's app mark (serve/web/mark.svg), 16-256 px; made by tools/make-icon.ps1.
+  icon: resources/icon.ico
 portable:
   artifactName: BasaltDeck-${version}-portable.exe

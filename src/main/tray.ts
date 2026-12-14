@@ -7,6 +7,11 @@ const LABEL: Record<ServerState['status'], string> = {
   stopped: 'stopped', starting: 'starting', ready: 'running', stopping: 'stopping', failed: 'failed', external: 'running (outside BasaltDeck)'
 }
 
+/** Basalt's app mark as a multi-size Windows icon, inside the app package. */
+export function appIconPath(): string {
+  return join(app.getAppPath(), 'resources', 'icon.ico')
+}
+
 export interface TrayActions {
   show(): void
   start(): void
@@ -20,8 +25,8 @@ export class AppTray {
   private tray: Tray
 
   constructor(private readonly actions: TrayActions) {
-    const icon = nativeImage.createFromPath(join(app.getAppPath(), 'resources', 'icon.png')).resize({ width: 16, height: 16 })
-    this.tray = new Tray(icon)
+    // The .ico holds 16-256 px; Windows picks the tray's size itself, sharper than a resized PNG.
+    this.tray = new Tray(nativeImage.createFromPath(appIconPath()))
     this.tray.on('click', () => actions.show())
     this.update({ status: 'stopped' } as ServerState)
   }
