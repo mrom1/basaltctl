@@ -214,6 +214,10 @@ input[type="number"].input { width: 150px; }
 .repo-field { flex: 1; min-width: 300px; max-width: 480px; display: flex; }
 .repo-field .input { width: 100%; }
 
+.download { padding: 12px 0 4px; border-bottom: 1px solid var(--line-soft); max-width: 1100px; }
+.download:last-child { border-bottom: 0; }
+.download-head { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.progress-fill.paused { background: var(--basalt-500); }
 .grow-input { flex: 1; max-width: 620px; display: flex; }
 .grow-input .input { width: 100%; }
 .add-model { margin-top: 18px; max-width: 900px; }

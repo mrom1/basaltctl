@@ -63,6 +63,9 @@ export const Channels = {
   modelsDownloadPause: 'models:download-pause',
   modelsAddFile: 'models:add-file',
   modelsRemoveFile: 'models:remove-file',
+  modelsDownloads: 'models:downloads',
+  modelsDownloadResume: 'models:download-resume',
+  modelsDownloadDiscard: 'models:download-discard',
   diskFree: 'disk:free',
 
   setupFind: 'setup:find',
@@ -389,6 +392,18 @@ export interface DownloadRequest {
   addStarterProfiles: boolean
 }
 
+/** A download that was started and has not finished: running now, paused, or cut off (a crash, a restart). */
+export interface DownloadStatus {
+  /** destDir + pack path; identifies the download for resume and discard. */
+  key: string
+  request: DownloadRequest
+  running: boolean
+  /** Bytes on disk already (for one that is not running; a running one reports through the "download" task). */
+  doneBytes: number
+  /** Why it stopped last time, when it did not stop by pausing. */
+  error: string | null
+}
+
 /** The whole surface the renderer can reach, exposed as window.api by the preload. */
 export interface Api {
   appInfo(): Promise<AppInfo>
@@ -451,6 +466,12 @@ export interface Api {
   /** Downloads (or resumes) a pack; resolves with its local path. Progress arrives as task "download". */
   downloadModel(request: DownloadRequest): Promise<string>
   pauseDownload(): Promise<void>
+  /** Unfinished downloads, running or paused; they are kept in the settings until finished or discarded. */
+  downloads(): Promise<DownloadStatus[]>
+  /** Continues a paused or cut-off download where it stopped. */
+  resumeDownload(key: string): Promise<string>
+  /** Stops a download if it runs and deletes what it downloaded so far. */
+  discardDownload(key: string): Promise<void>
   /** Picks a .basalt file anywhere and adds it to the list. */
   addModelFile(): Promise<Settings>
   /** Takes a hand-added file off the list (the file stays on disk). */

@@ -95,7 +95,7 @@ if (!app.requestSingleInstanceLock()) {
 
     const makeRoom = new MakeRoomWatcher(() => store.get(), server, (m) => broadcast(EventChannels.makeRoomChanged, m), notify)
 
-    registerIpc({ store, server, gpu, meter, makeRoom, view: () => view, portable: location.portable, warnings })
+    const ipc = registerIpc({ store, server, gpu, meter, makeRoom, view: () => view, portable: location.portable, warnings })
 
     window = createMainWindow(devUrl, !startHidden)
     view = new BasaltPageView(window)
@@ -141,7 +141,8 @@ if (!app.requestSingleInstanceLock()) {
       event.preventDefault()
       makeRoom.stop()
       gpu.stop()
-      const done = Promise.all([meter.dispose(), server.dispose()])
+      // A running download is paused, so its progress record is current and it resumes next time.
+      const done = Promise.all([meter.dispose(), server.dispose(), ipc.pauseDownload()])
       void Promise.race([done, new Promise((r) => setTimeout(r, 12_000))]).finally(() => {
         tray?.destroy()
         app.quit()

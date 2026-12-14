@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell } from 'electron'
-import { Channels, type AppInfo, type AppRelease, type DownloadRequest, type HfLookup, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
+import { Channels, type AppInfo, type AppRelease, type DownloadRequest, type DownloadStatus, type HfLookup, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
 import { ProfileSchema, type Profile, type Settings, type SettingsPatch } from '@shared/settings'
 import { inspectBasalt } from './basalt'
 import { runBench } from './bench'
@@ -21,7 +21,7 @@ import type { ServerManager } from './server'
 import type { SettingsStore } from './settingsStore'
 import { checkUpdates, installRelease, previousInstall, rollback } from './updates'
 import { broadcast } from './util/broadcast'
-import { DownloadCancelled, partialBytes } from './util/parallelDownload'
+import { discardPartial, DownloadCancelled, partialBytes } from './util/parallelDownload'
 import type { BasaltPageView } from './view'
 
 export interface Services {
@@ -66,7 +66,12 @@ function systemInfo(): SystemInfo {
   return { loginItem: can && app.getLoginItemSettings({ path: loginItemPath(), args: ['--hidden'] }).openAtLogin, canSetLoginItem: can }
 }
 
-export function registerIpc(svc: Services): void {
+export interface IpcHandle {
+  /** Pauses a running model download and waits until its progress record is written (on quit). */
+  pauseDownload(): Promise<void>
+}
+
+export function registerIpc(svc: Services): IpcHandle {
   const { store, server, meter } = svc
   let benchAbort: AbortController | null = null
 
@@ -303,10 +308,22 @@ export function registerIpc(svc: Services): void {
     }
     return { repo, defaultDir, partial }
   })
-  ipcMain.handle(Channels.modelsDownload, async (_e, req: DownloadRequest) => {
-    if (download) throw new Error('A download is already running.')
+  // Downloads live here, not in a page: one runs at a time, and every started one is kept in the settings
+  // until it finishes or is discarded, so switching pages, closing the app or a crash never loses it.
+  let runningKey: string | null = null
+  const lastErrors = new Map<string, string>()
+  const keyOf = (req: DownloadRequest): string => join(req.destDir, basename(req.pack.path)).toLowerCase()
+  const forget = (key: string): Promise<Settings> =>
+    store.mutate((s) => ({ ...s, models: { ...s.models, downloads: s.models.downloads.filter((d) => keyOf(d) !== key) } }))
+
+  const startDownload = async (req: DownloadRequest): Promise<string> => {
+    if (download) throw new Error('A download is already running: see Downloads on the Models page.')
+    const key = keyOf(req)
     const abort = new AbortController()
     download = abort
+    runningKey = key
+    lastErrors.delete(key)
+    await store.mutate((s) => ({ ...s, models: { ...s.models, downloads: [...s.models.downloads.filter((d) => keyOf(d) !== key), req] } }))
     try {
       const token = req.gated ? await hfToken() : null
       const path = await runTask('download', (r) => downloadPack(req, fetchFn, token, r, abort.signal))
@@ -319,7 +336,8 @@ export function registerIpc(svc: Services): void {
             ...s.models,
             extraDirs: searched ? s.models.extraDirs : [...s.models.extraDirs, req.destDir],
             repos: { ...s.models.repos, [path]: req.repo },
-            checksums: { ...s.models.checksums, [path]: req.pack.sha256 }
+            checksums: { ...s.models.checksums, [path]: req.pack.sha256 },
+            downloads: s.models.downloads.filter((d) => keyOf(d) !== key)
           },
           profiles: [...s.profiles, ...added],
           activeProfileId: s.activeProfileId ?? added[0]?.id ?? null
@@ -327,13 +345,46 @@ export function registerIpc(svc: Services): void {
       })
       return path
     } catch (error) {
-      if (error instanceof DownloadCancelled) throw new Error(error.message)
-      throw error
+      // Paused or failed: the record stays, so it can be resumed from where it stopped.
+      if (!(error instanceof DownloadCancelled)) lastErrors.set(key, (error as Error).message)
+      throw new Error((error as Error).message)
     } finally {
       download = null
+      runningKey = null
     }
-  })
+  }
+
+  ipcMain.handle(Channels.modelsDownload, (_e, req: DownloadRequest) => startDownload(req))
   ipcMain.handle(Channels.modelsDownloadPause, () => download?.abort())
+  ipcMain.handle(Channels.modelsDownloads, async (): Promise<DownloadStatus[]> => {
+    const out: DownloadStatus[] = []
+    for (const req of store.get().models.downloads) {
+      const key = keyOf(req)
+      const dest = join(req.destDir, basename(req.pack.path))
+      out.push({
+        key, request: req, running: key === runningKey,
+        doneBytes: await partialBytes(dest, fileUrl(req.repo, req.revision, req.pack.path), req.pack.bytes),
+        error: lastErrors.get(key) ?? null
+      })
+    }
+    return out
+  })
+  ipcMain.handle(Channels.modelsDownloadResume, (_e, key: string) => {
+    const req = store.get().models.downloads.find((d) => keyOf(d) === key)
+    if (!req) throw new Error('That download is no longer in the list.')
+    return startDownload(req)
+  })
+  ipcMain.handle(Channels.modelsDownloadDiscard, async (_e, key: string) => {
+    const req = store.get().models.downloads.find((d) => keyOf(d) === key)
+    if (runningKey === key && download) {
+      download.abort()
+      // Let the running download close its file before it is deleted.
+      for (let i = 0; i < 50 && runningKey === key; i++) await new Promise((r) => setTimeout(r, 100))
+    }
+    if (req) await discardPartial(join(req.destDir, basename(req.pack.path)))
+    lastErrors.delete(key)
+    await forget(key)
+  })
   ipcMain.handle(Channels.modelsAddFile, async (event) => {
     const owner = BrowserWindow.fromWebContents(event.sender)
     const options = { title: 'Add a .basalt model file', properties: ['openFile' as const], filters: [{ name: 'Basalt model', extensions: ['basalt'] }] }
@@ -387,4 +438,12 @@ export function registerIpc(svc: Services): void {
   })
   ipcMain.handle(Channels.lanKeyRegenerate, () => store.update({ lanKey: newKey() }))
   ipcMain.handle(Channels.makeRoomState, () => svc.makeRoom.getState())
+
+  return {
+    pauseDownload: async () => {
+      if (!download) return
+      download.abort()
+      for (let i = 0; i < 50 && runningKey; i++) await new Promise((r) => setTimeout(r, 100))
+    }
+  }
 }

@@ -3,6 +3,7 @@ import type { PackInfo, RemoteCheck, VerifyResult } from '@shared/ipc'
 import { Button, errorText, formatBytes, Progress, Section, TextInput } from '../components/ui'
 import { clearTask, useApp } from '../store'
 import { AddModel } from './AddModel'
+import { DownloadsPanel } from '../components/DownloadsPanel'
 
 export function ModelsPage(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
@@ -13,12 +14,12 @@ export function ModelsPage(): React.JSX.Element {
   const [repoEdit, setRepoEdit] = useState<Record<string, string>>({})
   const [verifying, setVerifying] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const downloadTask = useApp((s) => s.tasks['download'])
-  // A running download keeps its panel open across page changes.
-  const [adding, setAdding] = useState(() => !!downloadTask && !downloadTask.done)
+  const [adding, setAdding] = useState(false)
 
   const scan = (): void => void window.api.scanModels().then(setPacks)
-  useEffect(scan, [settings?.basaltDir, settings?.models.extraDirs.length, settings?.models.extraFiles.length, settings?.profiles.length])
+  // A finished download records its checksum, so the list also reloads when one completes, on any page.
+  const downloadedCount = settings ? Object.keys(settings.models.checksums).length : 0
+  useEffect(scan, [settings?.basaltDir, settings?.models.extraDirs.length, settings?.models.extraFiles.length, settings?.profiles.length, downloadedCount])
 
   if (!settings) return <div />
 
@@ -34,7 +35,8 @@ export function ModelsPage(): React.JSX.Element {
 
   return (
     <>
-      {adding ? <AddModel onClose={() => setAdding(false)} onAdded={scan} /> : null}
+      <DownloadsPanel onFinished={scan} />
+      {adding ? <AddModel onClose={() => setAdding(false)} onStarted={() => setAdding(false)} onAdded={scan} /> : null}
       <Section
         label="Model files"
         aside={

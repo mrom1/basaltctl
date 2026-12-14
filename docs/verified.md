@@ -99,6 +99,10 @@ whatever the user is doing.
 - A GGUF-only repository (e.g. `bartowski/Qwen_Qwen3-0.6B-GGUF`) is refused with an explanation.
 - Real download into a scratch folder: 8 connections reached 31 MB/s (the line's ~250 Mbit/s); pause and resume
   twice kept 212 MB then 331 MB, each resume continuing at the recorded byte.
+- Downloads list (v0.1.1): started a 32 GB pack, switched Models → Energy → Models: the row showed live progress
+  (30 MB/s). Paused at 307 MiB; the paused row stayed after another page change; Resume continued from there;
+  Discard deleted the partial file and the record. Killing the app mid-download and starting it again showed
+  the download as paused (25 MiB) with Resume and Discard.
 - Electron's `net.fetch` goes through Chromium's HTTP cache: a few seconds of test download left 401 MB in
   `%APPDATA%\<app>\Cache`. Downloads now pass `cache: 'no-store'`; a 106 MB test download then added 0 MB there.
 - Earlier the same day the whole line delivered only ~3-6 MB/s: 3.7 MB/s on 1 connection, 3.1 MB/s on 8, and

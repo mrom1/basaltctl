@@ -4,6 +4,7 @@ import { CheckList, fixAll, INSTALL_FIXES } from '../components/CheckList'
 import { Button, errorText, formatBytes, Progress, Toggle } from '../components/ui'
 import { clearTask, setOverlay, useApp } from '../store'
 import { AddModel } from './AddModel'
+import { DownloadsPanel } from '../components/DownloadsPanel'
 
 type Step = 'welcome' | 'basalt' | 'checks' | 'model' | 'profiles' | 'done'
 const STEPS: { id: Step; label: string }[] = [
@@ -218,6 +219,8 @@ function ModelStep({ model, setModel, onNext, onBack }: { model: string | null; 
     void scan()
     void window.api.modelSuggestions().then(setSuggestions)
   }, [])
+  const downloadTask = useApp((s) => s.tasks['download'])
+  const downloading = !!downloadTask && !downloadTask.done
 
   return (
     <>
@@ -238,8 +241,15 @@ function ModelStep({ model, setModel, onNext, onBack }: { model: string | null; 
         </>
       ) : packs ? <div className="note">No .basalt files on this PC yet.</div> : <div className="muted">Looking for models…</div>}
 
+      <div style={{ marginTop: 22 }}>
+        <DownloadsPanel onFinished={scan} />
+      </div>
+      {downloading ? (
+        <p className="note">The download keeps running if you continue; its profiles are created when it finishes. You can also wait here.</p>
+      ) : null}
+
       {adding !== null ? (
-        <AddModel initialLink={adding || undefined} onClose={() => setAdding(null)} onAdded={async (path) => {
+        <AddModel initialLink={adding || undefined} onClose={() => setAdding(null)} onStarted={() => setAdding(null)} onAdded={async (path) => {
           await scan()
           setModel(path)
         }} />

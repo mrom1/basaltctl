@@ -8,7 +8,7 @@ import { clearTask, useApp } from '../store'
  * where it goes. The download runs in parallel ranges, can be paused and resumed, and is checked
  * against the SHA-256 the repository published.
  */
-export function AddModel({ onClose, onAdded, initialLink }: { onClose: () => void; onAdded: (path: string) => void; initialLink?: string }): React.JSX.Element {
+export function AddModel({ onClose, onAdded, onStarted, initialLink }: { onClose: () => void; onAdded: (path: string) => void; onStarted?: () => void; initialLink?: string }): React.JSX.Element {
   const task = useApp((s) => s.tasks['download'])
   const settings = useApp((s) => s.settings)
   const profiles = settings?.profiles ?? []
@@ -66,27 +66,25 @@ export function AddModel({ onClose, onAdded, initialLink }: { onClose: () => voi
     }
   }
 
+  // The download belongs to the Downloads list from here on (it keeps running when this form closes or the
+  // page changes); this form only learns how it ended, to report it if it is still open.
   const start = async (): Promise<void> => {
     if (!lookup || !pack) return
     setError(null)
     clearTask('download')
+    const download = window.api.downloadModel({ repo: lookup.repo.repo, revision: lookup.repo.revision, gated: lookup.repo.gated, pack, destDir, addStarterProfiles: starters })
+    onStarted?.()
     try {
-      const path = await window.api.downloadModel({ repo: lookup.repo.repo, revision: lookup.repo.revision, gated: lookup.repo.gated, pack, destDir, addStarterProfiles: starters })
+      const path = await download
       setDone(path)
       onAdded(path)
     } catch (e) {
       setError(errorText(e))
-      // A paused or broken download can be resumed: refresh what is already there.
-      try {
-        setLookup(await window.api.lookupModel(link))
-      } catch {
-        // keep the old listing
-      }
     }
   }
 
   return (
-    <Section label="Add a model from Hugging Face" aside={<Button kind="ghost" onClick={onClose} disabled={running}>Close</Button>}>
+    <Section label="Add a model from Hugging Face" aside={<Button kind="ghost" onClick={onClose}>Close</Button>}>
       <p className="lede">
         Paste the link of a repository with .basalt packs, e.g. <span className="mono">https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt</span>, or a link to one
         file in it. Repositories with only GGUF files need converting with Basalt's tools/convert first.
@@ -134,15 +132,11 @@ export function AddModel({ onClose, onAdded, initialLink }: { onClose: () => voi
             <Toggle checked={starters} onChange={setStarters} label='Create "Full speed" and "Shared GPU" profiles for it' />
           </div>
           <div className="row" style={{ marginTop: 16 }}>
-            {running ? (
-              <Button kind="ghost" onClick={() => window.api.pauseDownload()}>Pause</Button>
-            ) : (
-              <Button onClick={start} disabled={!pack || (free !== null && free < needed)}>
-                {partial ? `Resume (${formatBytes(partial)} of ${formatBytes(pack?.bytes ?? 0)} done)` : `Download${pack ? ` (${formatBytes(pack.bytes)})` : ''}`}
-              </Button>
-            )}
+            <Button onClick={start} disabled={running || !pack || (free !== null && free < needed)}>
+              {partial ? `Resume (${formatBytes(partial)} of ${formatBytes(pack?.bytes ?? 0)} done)` : `Download${pack ? ` (${formatBytes(pack.bytes)})` : ''}`}
+            </Button>
           </div>
-          {task ? <div style={{ marginTop: 14 }}><Progress task={task} /></div> : null}
+          {running ? <div className="note warn">A download is running; one runs at a time. It shows under Downloads.</div> : null}
           {done ? <div className="note ok">Downloaded and verified: {done}</div> : null}
         </div>
       ) : null}

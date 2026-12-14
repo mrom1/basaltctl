@@ -64,6 +64,18 @@ export const BenchResultSchema = z.object({
 })
 export type BenchResult = z.infer<typeof BenchResultSchema>
 
+/** A model download from Hugging Face, as the user started it. */
+export const PendingDownloadSchema = z.object({
+  repo: z.string(),
+  /** The commit it is pinned to. */
+  revision: z.string(),
+  gated: z.boolean(),
+  pack: z.object({ path: z.string(), bytes: z.number(), sha256: z.string() }),
+  destDir: z.string(),
+  addStarterProfiles: z.boolean()
+})
+export type PendingDownload = z.infer<typeof PendingDownloadSchema>
+
 export const SettingsSchema = z.looseObject({
   version: z.literal(1),
   /** Folder of the extracted Basalt release (holds bin\basalt.exe), or null until chosen. */
@@ -119,9 +131,11 @@ export const SettingsSchema = z.looseObject({
       /** Pack path to its Hugging Face repo, for update checks. */
       repos: z.record(z.string(), z.string()).default({}),
       /** Pack path to the SHA-256 the repo published, for packs basaltctl downloaded. */
-      checksums: z.record(z.string(), z.string()).default({})
+      checksums: z.record(z.string(), z.string()).default({}),
+      /** Downloads started and not finished yet (running, paused, cut off): they survive a restart. */
+      downloads: z.array(PendingDownloadSchema).default([])
     })
-    .default({ extraDirs: [], extraFiles: [], repos: {}, checksums: {} }),
+    .default({ extraDirs: [], extraFiles: [], repos: {}, checksums: {}, downloads: [] }),
   benchmarks: z.array(BenchResultSchema).default([])
 })
 
