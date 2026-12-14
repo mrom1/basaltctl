@@ -1,7 +1,7 @@
 {
   "name": "basaltctl",
   "productName": "basaltctl",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A portable desktop manager for the Basalt local inference engine: profiles, start/stop, updates, energy.",
   "author": "mrom",
   "license": "MIT",
