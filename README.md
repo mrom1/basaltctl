@@ -16,7 +16,7 @@ Windows 10/11 x64 with an NVIDIA Blackwell GPU (RTX 50-series), as Basalt itself
 | **Clients** | Ready-to-paste settings for Claude Code, Codex, Hermes and OpenAI-compatible clients, and a test request. |
 | **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key, preview versions, logs and diagnostics. |
 
-Plan and status: [PLAN.md](PLAN.md). What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
+What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
 
 ## Use
 
@@ -78,6 +78,31 @@ node tests/e2e/cdp.mjs shot energy.png
 
 Dev runs keep Electron's own data in `%APPDATA%\basaltctl-dev`, apart from the installed app.
 
+**Ground rules.**
+- Don't rebuild Basalt's web UI: it is embedded, and basaltctl only adds what the page cannot do (it exists only
+  while the server runs) or what lies outside the server: files, processes, updates, the machine.
+- Look like Basalt: colours and fonts are copied from Basalt's `serve/web/app.css` (`src/renderer/src/styles/tokens.css`).
+- Verify against reality: whatever depends on Basalt's behaviour goes into `docs/verified.md` with how it was
+  checked, and is checked again when Basalt changes.
+- The renderer is a view: it reaches the system only through `window.api` (`src/shared/ipc.ts`). The main process
+  never starts programs through a shell, only with argument arrays.
+
+**Where the code is** (`src/main`, pages in `src/renderer/src/features`):
+
+| Area | Main process |
+|---|---|
+| Settings file and its location | `paths.ts`, `settingsStore.ts`, `shared/settings.ts`, `legacy.ts` |
+| Profiles → Basalt config | `profiles.ts` |
+| Server, readiness, failures, watchdog | `server.ts`, `exitReasons.ts`, `util/net.ts` |
+| Embedded Basalt page | `view.ts` |
+| GPU readings, VRAM per program, GPU handoff | `gpu.ts`, `makeRoom.ts` |
+| Checks, fixes, installing Basalt and its requirements | `checks.ts`, `fixes.ts`, `install.ts` |
+| Basalt updates, basaltctl's own updates | `updates.ts`, `selfUpdate.ts` |
+| Energy | `energy.ts`, `shared/energyView.ts` |
+| Clients, models, Hugging Face downloads, benchmarks | `clients.ts`, `models.ts`, `hf.ts`, `util/parallelDownload.ts`, `bench.ts` |
+| Logs, reports, diagnostics | `diag/` |
+| Tray, autostart | `tray.ts`, `ipc.ts` |
+
 ## Release
 
 ```powershell
@@ -93,6 +118,13 @@ The script tests, builds `dist\basaltctl-<version>-portable.exe`, tags and pushe
 with the exe (`gh` must be logged in). Running copies pick it up from the release. The update path can be tried
 without publishing: `BASALTCTL_UPDATE_API=http://127.0.0.1:<port>` points the app at a local stand-in for the
 GitHub API (see `docs/verified.md`).
+
+## Known trade-offs
+
+- The portable exe (about 106 MB) unpacks itself to `%TEMP%` on every start, which takes a few seconds: the price
+  of a single file.
+- The exe is not code-signed, so Windows SmartScreen may warn on the first start.
+- GPU handoff watches a list of programs; it does not notice fullscreen apps by itself (that would need native code).
 
 ## Credits
 
