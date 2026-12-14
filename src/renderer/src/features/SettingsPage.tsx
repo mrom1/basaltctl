@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { AppInfo, BasaltInstall, SystemInfo } from '@shared/ipc'
 import { Button, Copyable, Field, Section, Select, Toggle } from '../components/ui'
+import { HANDOFF } from '@shared/branding'
 import { useApp } from '../store'
 
 export function SettingsPage({ install, info }: { install: BasaltInstall | null; info: AppInfo }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
-  const gaming = useApp((s) => s.gaming)
+  const handoff = useApp((s) => s.makeRoom)
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [processText, setProcessText] = useState<string | null>(null)
 
@@ -15,9 +16,9 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
 
   if (!settings) return <div />
   const app = settings.app
-  const g = settings.gaming
+  const m = settings.makeRoom
   const setApp = (patch: Partial<typeof app>): Promise<unknown> => window.api.updateSettings({ app: { ...app, ...patch } })
-  const setGaming = (patch: Partial<typeof g>): Promise<unknown> => window.api.updateSettings({ gaming: { ...g, ...patch } })
+  const setHandoff = (patch: Partial<typeof m>): Promise<unknown> => window.api.updateSettings({ makeRoom: { ...m, ...patch } })
 
   const browse = async (): Promise<void> => {
     const dir = await window.api.pickFolder('Select the Basalt folder (the one that holds bin\\basalt.exe)')
@@ -44,29 +45,29 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
         </div>
       </Section>
 
-      <Section label={<>Gaming mode{gaming.detected ? <span className="accent"> · {gaming.detected} running{gaming.active ? ', Basalt adjusted' : ''}</span> : null}</>}>
-        <p className="lede">When one of these programs starts while Basalt runs, BasaltDeck stops Basalt or switches it to a lighter profile, and brings your profile back when the program closes. Checked every 10 seconds.</p>
+      <Section label={<>{HANDOFF}{handoff.detected ? <span className="accent"> · {handoff.detected} running{handoff.active ? ', Basalt stepped aside' : ''}</span> : null}</>}>
+        <p className="lede">When one of these programs starts while Basalt runs, Basalt hands the GPU over: it stops, or restarts with a lighter profile. When the program closes, your profile starts again. Checked every 10 seconds.</p>
         <div className="form">
-          <Field label="Enabled"><Toggle checked={g.enabled} onChange={(v) => setGaming({ enabled: v })} label="Watch for games" /></Field>
+          <Field label="Enabled"><Toggle checked={m.enabled} onChange={(v) => setHandoff({ enabled: v })} label="Hand the GPU over when these programs run" /></Field>
           <Field label="Programs" wide hint="One executable name per line, as in Task Manager's Details tab, e.g. Wow.exe or UnrealEditor.exe.">
             <textarea
               className="input mono"
               rows={4}
-              value={processText ?? g.processes.join('\n')}
+              value={processText ?? m.processes.join('\n')}
               onChange={(e) => setProcessText(e.target.value)}
               onBlur={async () => {
                 if (processText === null) return
-                await setGaming({ processes: processText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) })
+                await setHandoff({ processes: processText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) })
                 setProcessText(null)
               }}
             />
           </Field>
-          <Field label="Then">
-            <Select value={g.action} options={[{ value: 'stop', label: 'Stop Basalt (frees all its VRAM)' }, { value: 'profile', label: 'Switch to a gaming profile' }]} onChange={(v) => setGaming({ action: v })} />
+          <Field label="Basalt then">
+            <Select value={m.action} options={[{ value: 'stop', label: 'Stops (frees all its VRAM)' }, { value: 'profile', label: 'Switches to a lighter profile' }]} onChange={(v) => setHandoff({ action: v })} />
           </Field>
-          {g.action === 'profile' ? (
-            <Field label="Gaming profile" hint="One with a large VRAM reserve and a smaller context, e.g. the starter Gaming profile.">
-              <Select value={g.gamingProfileId ?? ''} options={[{ value: '', label: 'Choose…' }, ...settings.profiles.map((p) => ({ value: p.id, label: p.name }))]} onChange={(v) => setGaming({ gamingProfileId: v || null })} />
+          {m.action === 'profile' ? (
+            <Field label="Lighter profile" hint="One with a large VRAM reserve and a smaller context, e.g. the starter Shared GPU profile.">
+              <Select value={m.profileId ?? ''} options={[{ value: '', label: 'Choose…' }, ...settings.profiles.map((p) => ({ value: p.id, label: p.name }))]} onChange={(v) => setHandoff({ profileId: v || null })} />
             </Field>
           ) : null}
         </div>

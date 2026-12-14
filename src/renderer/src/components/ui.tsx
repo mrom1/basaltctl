@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TaskProgress } from '@shared/ipc'
 
 export function Section({ label, aside, children }: { label: ReactNode; aside?: ReactNode; children: ReactNode }): React.JSX.Element {
@@ -115,20 +115,37 @@ export function Progress({ task }: { task: TaskProgress | undefined }): React.JS
   )
 }
 
+/** A code box with a copy button: the copy icon turns into a drawn checkmark for a moment. */
 export function Copyable({ text, label = 'Copy' }: { text: string; label?: string }): React.JSX.Element {
-  const [done, setDone] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (timer.current) window.clearTimeout(timer.current)
+  }, [])
   return (
     <div className="copyable">
       <pre className="code">{text}</pre>
       <button
-        className="btn ghost small"
+        className={`copy-btn${copied ? ' copied' : ''}`}
+        aria-label={copied ? 'Copied' : label}
         onClick={async () => {
           await window.api.copy(text)
-          setDone(true)
-          setTimeout(() => setDone(false), 1500)
+          setCopied(true)
+          if (timer.current) window.clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => setCopied(false), 1800)
         }}
       >
-        {done ? 'Copied' : label}
+        {copied ? (
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+            <path className="check-path" d="M3 8.5l3.2 3.2L13 4.8" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
+            <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+            <path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" />
+          </svg>
+        )}
+        <span>{copied ? 'Copied' : label}</span>
       </button>
     </div>
   )

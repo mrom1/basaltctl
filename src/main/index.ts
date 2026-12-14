@@ -2,7 +2,7 @@ import { app, BrowserWindow, Notification } from 'electron'
 import { APP_ID } from '@shared/branding'
 import { Channels, EventChannels } from '@shared/ipc'
 import { EnergyMeter, mergeHours } from './energy'
-import { GamingWatcher } from './gaming'
+import { MakeRoomWatcher } from './makeRoom'
 import { GpuSampler } from './gpu'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
@@ -74,9 +74,9 @@ if (!app.requestSingleInstanceLock()) {
       meter.onGpuSamples(samples)
     })
 
-    const gaming = new GamingWatcher(() => store.get(), server, (g) => broadcast(EventChannels.gamingChanged, g), notify)
+    const makeRoom = new MakeRoomWatcher(() => store.get(), server, (m) => broadcast(EventChannels.makeRoomChanged, m), notify)
 
-    registerIpc({ store, server, gpu, meter, gaming, view: () => view, portable: location.portable, warnings })
+    registerIpc({ store, server, gpu, meter, makeRoom, view: () => view, portable: location.portable, warnings })
 
     window = createMainWindow(devUrl, !startHidden)
     view = new BasaltPageView(window)
@@ -98,7 +98,7 @@ if (!app.requestSingleInstanceLock()) {
 
     gpu.start()
     meter.start()
-    gaming.start()
+    makeRoom.start()
     server.startExternalPoll()
 
     const s = store.get()
@@ -108,7 +108,7 @@ if (!app.requestSingleInstanceLock()) {
       if (quitting) return
       quitting = true
       event.preventDefault()
-      gaming.stop()
+      makeRoom.stop()
       gpu.stop()
       const done = Promise.all([meter.dispose(), server.dispose()])
       void Promise.race([done, new Promise((r) => setTimeout(r, 12_000))]).finally(() => {

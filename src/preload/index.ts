@@ -62,14 +62,21 @@ const api: Api = {
   systemInfo: () => invoke(Channels.appSystem),
   setLoginItem: (enabled) => invoke(Channels.appSetLoginItem, enabled),
   regenerateLanKey: () => invoke(Channels.lanKeyRegenerate),
-  gamingState: () => invoke(Channels.gamingState),
+  makeRoomState: () => invoke(Channels.makeRoomState),
+
+  lookupModel: (link) => invoke(Channels.modelsLookup, link),
+  downloadModel: (request) => invoke(Channels.modelsDownload, request),
+  pauseDownload: () => invoke(Channels.modelsDownloadPause),
+  addModelFile: () => invoke(Channels.modelsAddFile),
+  removeModelFile: (path) => invoke(Channels.modelsRemoveFile, path),
+  diskFree: (path) => invoke(Channels.diskFree, path),
 
   onServerState: (cb) => subscribe(Channels.serverState, cb),
   onServerLog: (cb) => subscribe(Channels.serverLog, cb),
   onGpuSample: (cb) => subscribe(Channels.gpuSample, cb),
   onTask: (cb) => subscribe(Channels.task, cb),
   onSettings: (cb) => subscribe(EventChannels.settingsChanged, cb),
-  onGaming: (cb) => subscribe(EventChannels.gamingChanged, cb)
+  onMakeRoom: (cb) => subscribe(EventChannels.makeRoomChanged, cb)
 }
 
 contextBridge.exposeInMainWorld('api', api)

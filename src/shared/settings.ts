@@ -91,28 +91,49 @@ export const SettingsSchema = z.looseObject({
       autoStart: z.boolean().default(false)
     })
     .default({ closeToTray: false, watchdog: true, autoStart: false }),
-  gaming: z
+  /** Make room: step aside for other GPU programs while they run. */
+  makeRoom: z
     .looseObject({
       enabled: z.boolean().default(false),
-      /** Executable names, e.g. "Wow.exe". */
+      /** Executable names, e.g. "Wow.exe", "UnrealEditor.exe". */
       processes: z.array(z.string()).default([]),
-      /** stop: stop Basalt; profile: restart with gamingProfileId. */
+      /** stop: stop Basalt; profile: restart with profileId (a lighter profile). */
       action: z.enum(['stop', 'profile']).default('stop'),
-      gamingProfileId: z.string().nullable().default(null)
+      profileId: z.string().nullable().default(null)
     })
-    .default({ enabled: false, processes: [], action: 'stop', gamingProfileId: null }),
+    .default({ enabled: false, processes: [], action: 'stop', profileId: null }),
   /** API key for profiles with network access; generated on first use. */
   lanKey: z.string().nullable().default(null),
   models: z
     .looseObject({
       /** Folders searched for .basalt packs besides the Basalt folder. */
       extraDirs: z.array(z.string()).default([]),
+      /** Single packs added by hand, wherever they are. */
+      extraFiles: z.array(z.string()).default([]),
       /** Pack path to its Hugging Face repo, for update checks. */
-      repos: z.record(z.string(), z.string()).default({})
+      repos: z.record(z.string(), z.string()).default({}),
+      /** Pack path to the SHA-256 the repo published, for packs BasaltDeck downloaded. */
+      checksums: z.record(z.string(), z.string()).default({})
     })
-    .default({ extraDirs: [], repos: {} }),
+    .default({ extraDirs: [], extraFiles: [], repos: {}, checksums: {} }),
   benchmarks: z.array(BenchResultSchema).default([])
 })
+
+/** Settings written by older versions: "gaming" became "makeRoom". */
+function migrate(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw
+  const s = { ...(raw as Record<string, unknown>) }
+  const old = s['gaming'] as Record<string, unknown> | undefined
+  if (old && typeof old === 'object' && !s['makeRoom']) {
+    const { gamingProfileId, ...rest } = old
+    s['makeRoom'] = { ...rest, profileId: gamingProfileId ?? null }
+  }
+  delete s['gaming']
+  return s
+}
+
+/** Parses a settings file, upgrading older shapes first. */
+export const parseSettings = (raw: unknown): ReturnType<typeof SettingsSchema.safeParse> => SettingsSchema.safeParse(migrate(raw))
 
 export type Settings = z.infer<typeof SettingsSchema>
 

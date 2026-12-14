@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, rename, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { PackInfo, RemoteCheck, VerifyResult } from '@shared/ipc'
+import type { DownloadRequest, PackInfo, RemoteCheck, VerifyResult } from '@shared/ipc'
 import type { Profile } from '@shared/settings'
 import type { Report } from './fixes'
-import { getJson } from './util/download'
+import { fileUrl, type Fetch } from './hf'
+import { getJson, USER_AGENT } from './util/download'
+import { discardPartial, parallelDownload, partPath } from './util/parallelDownload'
 
 const SKIP = new Set(['.venv', 'node_modules', '.git', '.cache', 'serve', 'bin', 'docs', 'tools', 'data', 'basaltdeck', '.basaltdeck-update', '.basaltdeck-previous'])
 const MAX_DEPTH = 4
@@ -43,11 +45,11 @@ export async function hfExpectedSha(path: string): Promise<string | null> {
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
-export async function scanPacks(dirs: string[], profiles: Profile[], repos: Record<string, string>): Promise<PackInfo[]> {
+export async function scanPacks(dirs: string[], files: string[], profiles: Profile[], repos: Record<string, string>, checksums: Record<string, string>): Promise<PackInfo[]> {
   const found: string[] = []
   for (const dir of dirs) await walk(dir, 0, found)
-  // Packs profiles use but that sit outside the searched folders.
-  for (const p of profiles) if (!found.some((f) => same(f, p.model))) found.push(p.model)
+  // Files added by hand and packs profiles use, wherever they are.
+  for (const f of [...files, ...profiles.map((p) => p.model)]) if (f && !found.some((x) => same(x, f))) found.push(f)
 
   const out: PackInfo[] = []
   for (const path of found) {
@@ -59,7 +61,7 @@ export async function scanPacks(dirs: string[], profiles: Profile[], repos: Reco
         name: basename(path),
         sizeBytes: s.size,
         modifiedAt: s.mtimeMs,
-        expectedSha256: await hfExpectedSha(path),
+        expectedSha256: await expectedSha(path, checksums),
         repo: repoKey ? (repos[repoKey] ?? null) : null,
         usedBy: profiles.filter((p) => same(p.model, path)).map((p) => p.name)
       })
@@ -70,30 +72,81 @@ export async function scanPacks(dirs: string[], profiles: Profile[], repos: Reco
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Hashes a pack (tens of GB: a minute or two on NVMe) and compares with the recorded SHA-256. */
-export async function verifyPack(path: string, report: Report): Promise<VerifyResult> {
+/** SHA-256 of a file, with progress (done, total bytes) a few times a second. */
+export async function sha256File(path: string, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<string> {
   const { size } = await stat(path)
   const hash = createHash('sha256')
   let done = 0
   let last = 0
-  await new Promise<void>((resolve, reject) => {
-    const stream = createReadStream(path, { highWaterMark: 8 * 1024 * 1024 })
-    stream.on('data', (chunk) => {
-      hash.update(chunk)
-      done += chunk.length
-      const now = Date.now()
-      if (now - last > 300) {
-        last = now
-        report(`Hashing ${basename(path)}: ${(done / 1024 ** 3).toFixed(1)} of ${(size / 1024 ** 3).toFixed(1)} GiB`, done / size)
-      }
-    })
-    stream.on('error', reject)
-    stream.on('end', () => resolve())
-  })
-  const sha256 = hash.digest('hex')
-  const expected = await hfExpectedSha(path)
+  for await (const chunk of createReadStream(path, { highWaterMark: 8 * 1024 * 1024 })) {
+    if (signal?.aborted) throw new Error('cancelled')
+    hash.update(chunk as Buffer)
+    done += (chunk as Buffer).length
+    const now = Date.now()
+    if (now - last > 300) {
+      last = now
+      onProgress(done, size)
+    }
+  }
+  onProgress(done, size)
+  return hash.digest('hex')
+}
+
+/** The SHA-256 a pack should have: from the `hf download` record, else from BasaltDeck's own download. */
+export async function expectedSha(path: string, checksums: Record<string, string>): Promise<string | null> {
+  const own = Object.entries(checksums).find(([k]) => same(k, path))?.[1]
+  return (await hfExpectedSha(path)) ?? own ?? null
+}
+
+/** Hashes a pack (tens of GB: about 30 s on NVMe) and compares with the recorded SHA-256. */
+export async function verifyPack(path: string, checksums: Record<string, string>, report: Report): Promise<VerifyResult> {
+  const sha256 = await sha256File(path, (done, size) => report(`Hashing ${basename(path)}: ${(done / 1024 ** 3).toFixed(1)} of ${(size / 1024 ** 3).toFixed(1)} GiB`, done / size))
+  const expected = await expectedSha(path, checksums)
   report(expected ? (expected === sha256 ? 'Checksum matches' : 'Checksum does NOT match') : 'Hashed (no recorded checksum to compare with)', 1)
   return { path, sha256, matches: expected ? expected === sha256 : null }
+}
+
+const GIB = 1024 ** 3
+
+function eta(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return ''
+  if (seconds >= 3600) return ` · ${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min left`
+  if (seconds >= 60) return ` · ${Math.round(seconds / 60)} min left`
+  return ` · ${Math.round(seconds)} s left`
+}
+
+/**
+ * Downloads a pack from Hugging Face into destDir: parallel ranges (resumable), then the SHA-256
+ * the repository published is checked before the file gets its real name. A mismatch deletes it.
+ */
+export async function downloadPack(req: DownloadRequest, fetchFn: Fetch, token: string | null, report: Report, signal: AbortSignal): Promise<string> {
+  const dest = join(req.destDir, basename(req.pack.path))
+  try {
+    if ((await stat(dest)).size === req.pack.bytes) throw new Error(`${basename(dest)} is already in ${req.destDir}.`)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  const url = fileUrl(req.repo, req.revision, req.pack.path)
+  const name = basename(req.pack.path)
+  await parallelDownload(url, dest, req.pack.bytes, {
+    fetchFn,
+    signal,
+    headers: { 'User-Agent': USER_AGENT, ...(req.gated && token ? { Authorization: `Bearer ${token}` } : {}) },
+    onProgress: (p) =>
+      report(
+        `Downloading ${name}: ${(p.done / GIB).toFixed(1)} of ${(p.total / GIB).toFixed(1)} GiB · ${(p.rate / 1048576).toFixed(0)} MB/s${eta((p.total - p.done) / p.rate)}`,
+        (p.done / p.total) * 0.95
+      )
+  })
+  const sha = await sha256File(partPath(dest), (done, total) => report(`Checking ${name}: ${(done / GIB).toFixed(1)} of ${(total / GIB).toFixed(1)} GiB`, 0.95 + (done / total) * 0.05), signal)
+  if (sha !== req.pack.sha256) {
+    await discardPartial(dest)
+    throw new Error(`The download of ${name} does not match the checksum the repository published; it was deleted. Try again.`)
+  }
+  await rename(partPath(dest), dest)
+  await discardPartial(dest)
+  report(`${name} downloaded and verified`, 1)
+  return dest
 }
 
 interface HfTreeEntry {
@@ -103,13 +156,13 @@ interface HfTreeEntry {
 }
 
 /** Compares a pack with the same file name on the repo's main branch. */
-export async function checkRemote(path: string, repo: string): Promise<RemoteCheck> {
+export async function checkRemote(path: string, repo: string, checksums: Record<string, string>): Promise<RemoteCheck> {
   try {
     const tree = await getJson<HfTreeEntry[]>(`https://huggingface.co/api/models/${repo}/tree/main?recursive=true`)
     const name = basename(path)
     const entry = tree.find((e) => e.type === 'file' && basename(e.path) === name)
     const remote = entry?.lfs?.oid ?? null
-    const local = await hfExpectedSha(path)
+    const local = await expectedSha(path, checksums)
     return { path, repo, remoteSha256: remote, updateAvailable: remote && local ? remote !== local : null, error: entry ? null : `${name} is not on ${repo}'s main branch.` }
   } catch (error) {
     return { path, repo, remoteSha256: null, updateAvailable: null, error: (error as Error).message }

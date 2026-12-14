@@ -85,9 +85,23 @@ whatever the user is doing.
 - **Models:** the `hf download` metadata (`.cache\huggingface\download\<file>.metadata`) holds the commit, then the
   LFS etag, which is the file's SHA-256. Hashing the 41.6 GiB pack took 30 s and matched; the Hugging Face tree API
   (`/api/models/<repo>/tree/main?recursive=true`, `lfs.oid`) reported the same SHA-256, so no update.
-- **Gaming mode:** `Wow.exe` was detected within one 10 s poll; with Basalt stopped nothing was changed. The stop
-  and restore transitions are covered by unit tests (`tests/unit/gaming.test.ts`), not run live during a game.
+- **GPU handoff** (first called gaming mode; settings key `makeRoom`, old `gaming` files are migrated): `Wow.exe`
+  was detected within one 10 s poll; with Basalt stopped nothing was changed. The stop and restore transitions are
+  covered by unit tests (`tests/unit/makeRoom.test.ts`), not run live during a game.
 - **Packaged build:** the unpacked build from `npm run dist` started, served and stopped Basalt the same way.
+
+## Hugging Face downloads (2026-12-14)
+
+- `GET https://huggingface.co/<repo>/resolve/<rev>/<file>` redirects to `us.aws.cdn.hf.co`, which answers Range
+  requests with `206` and `Content-Range: bytes a-b/<size>` anywhere in a 34 GB file.
+- `GET /api/models/<repo>?blobs=true` gives the commit (`sha`) and every file's `lfs.sha256` and size in one call
+  (the approach of the user's Talira app). Downloads are pinned to that commit, so all ranges come from one file.
+- A GGUF-only repository (e.g. `bartowski/Qwen_Qwen3-0.6B-GGUF`) is refused with an explanation.
+- Real download into a scratch folder: 8 connections reached 31 MB/s (the line's ~250 Mbit/s); pause and resume
+  twice kept 212 MB then 331 MB, each resume continuing at the recorded byte.
+- Earlier the same day the whole line delivered only ~3-6 MB/s: 3.7 MB/s on 1 connection, 3.1 MB/s on 8, and
+  5.6 MB/s from Cloudflare's speed endpoint. So `hf download`'s slowness then was the line, not Hugging Face;
+  parallel connections help only when one connection is the limit.
 
 ## Windows facts
 

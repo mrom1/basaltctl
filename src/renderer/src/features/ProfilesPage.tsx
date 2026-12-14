@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PackInfo } from '@shared/ipc'
 import { KV_FORMATS, PLE_IO, VISION_MODES, type Profile } from '@shared/settings'
-import { Button, errorText, Field, formatBytes, NumberInput, Progress, Section, Select, TextInput, Toggle } from '../components/ui'
+import { Button, Copyable, errorText, Field, formatBytes, NumberInput, Progress, Section, Select, TextInput, Toggle } from '../components/ui'
 import { clearTask, useApp, useTaskLines } from '../store'
 
 const KV_LABELS: Record<(typeof KV_FORMATS)[number], string> = {
@@ -77,7 +77,7 @@ export function ProfilesPage(): React.JSX.Element {
     const s = await window.api.addStarterProfiles(model)
     const first = s.profiles.at(-2)
     if (first) select(first.id)
-    flash('Added "Full speed" and "Gaming" profiles for this model.')
+    flash('Added "Full speed" and "Shared GPU" profiles for this model.')
   }
 
   if (!settings) return <div />
@@ -268,7 +268,7 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
       </Section>
 
       <Section label="Basalt config this writes">
-        <pre className="code">{preview}</pre>
+        <Copyable text={preview} />
       </Section>
 
       {!isNew ? <BenchmarkSection profile={draft} /> : null}

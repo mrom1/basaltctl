@@ -129,7 +129,23 @@ input[type="number"].input { width: 150px; }
 }
 .code.tail { max-height: 180px; margin-bottom: 14px; white-space: pre-wrap; }
 .copyable { position: relative; margin: 0 0 14px; max-width: 1000px; }
-.copyable .btn { position: absolute; top: 8px; right: 8px; background: var(--surface); }
+.copyable .code { padding-right: 96px; }
+/* The copy button of code boxes: an icon that becomes a drawn checkmark. */
+.copy-btn {
+  position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--basalt-800); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px;
+  color: var(--fg-3); font: 12px/1 var(--font-sans); cursor: pointer; opacity: .75;
+  transition: opacity .15s, color .15s, border-color .15s;
+}
+.copyable:hover .copy-btn, .copy-btn:focus-visible { opacity: 1; }
+.copy-btn:hover { color: var(--fg); border-color: var(--basalt-500); }
+.copy-btn svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.copy-btn.copied { color: var(--ok); border-color: rgba(163, 184, 75, .45); opacity: 1; animation: copy-pop .25s ease-out; }
+.copy-btn.copied svg { stroke-width: 1.8; }
+.check-path { stroke-dasharray: 16; stroke-dashoffset: 16; animation: check-draw .32s .05s ease-out forwards; }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+@keyframes copy-pop { 0% { transform: scale(.92); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .check-path { animation: none; stroke-dashoffset: 0; } .copy-btn.copied { animation: none; } }
 .notes { white-space: pre-wrap; font: 13px/1.55 var(--font-sans); color: var(--fg-2); background: var(--surface); padding: 14px 16px; border-radius: 6px; margin: 10px 0 0; max-height: 420px; overflow: auto; user-select: text; }
 
 .kv-grid { display: grid; grid-template-columns: 160px 1fr; gap: 8px 20px; margin: 0 0 14px; font-size: 13.5px; user-select: text; }
@@ -197,6 +213,15 @@ input[type="number"].input { width: 150px; }
 .pack-meta { display: flex; gap: 8px; margin: 6px 0 12px; flex-wrap: wrap; }
 .repo-field { flex: 1; min-width: 300px; max-width: 480px; display: flex; }
 .repo-field .input { width: 100%; }
+
+.grow-input { flex: 1; max-width: 620px; display: flex; }
+.grow-input .input { width: 100%; }
+.add-model { margin-top: 18px; max-width: 900px; }
+.pack-pick { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 16px; }
+.pick { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.pick.on { border-color: var(--accent-line); background: rgba(255, 122, 61, .05); }
+.pick input { accent-color: var(--accent); margin: 0; }
+.pick-name { font-family: var(--font-mono); font-size: 13px; }
 
 /* ---- Checks ---- */
 .checks { display: flex; flex-direction: column; max-width: 1100px; }

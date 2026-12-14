@@ -38,7 +38,8 @@ electron-builder `portable` target.
 | Client settings and test request | `clients.ts` | Clients |
 | Model files, checksums, HF updates | `models.ts` | Models |
 | Benchmarks | `bench.ts` | Profiles → Benchmark |
-| Gaming mode | `gaming.ts` | Settings |
+| GPU handoff | `makeRoom.ts` | Settings |
+| Hugging Face downloads | `hf.ts`, `util/parallelDownload.ts`, `models.ts` | Models → Add model |
 | Tray, close to tray, start with Windows | `tray.ts`, `ipc.ts` | Settings |
 
 ## Milestones
@@ -84,8 +85,10 @@ its config.yaml), OpenAI-compatible clients; a streamed test request with time t
 addresses when the profile allows network access.
 
 ### Phase 2 ✅ (first versions)
-- Gaming mode: watched executables (polled every 10 s); stop Basalt or switch to a gaming profile, restore after.
-  Fullscreen detection is not done (needs native code).
+- GPU handoff (named in `shared/branding.ts`; settings key `makeRoom`): listed executables (polled every 10 s);
+  stop Basalt or switch to a lighter profile, restore after. Fullscreen detection is not done (needs native code).
+- Add model from Hugging Face: link parsing, pack choice, parallel resumable download, SHA-256 check, optional
+  starter profiles; add a single file or a folder.
 - Watchdog: restart after a crash (3 per 10 min), Windows notifications.
 - Usage history across restarts: part of the energy history (tokens and requests per hour).
 - Benchmarks per profile with history (basalt-bench, server stopped around it).
@@ -96,8 +99,8 @@ addresses when the profile allows network access.
 
 ## Next ideas
 - Render release notes as Markdown.
-- Download model packs from Hugging Face inside the app (with progress and checksum).
-- Fullscreen-app detection for gaming mode.
+- Rename the app (BasaltDeck is a working title).
+- Fullscreen-app detection for GPU handoff.
 - Per-profile energy split.
 
 ## Known trade-offs

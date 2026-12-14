@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { DEFAULT_SETTINGS, SettingsSchema, type Settings, type SettingsPatch } from '@shared/settings'
+import { DEFAULT_SETTINGS, parseSettings, SettingsSchema, type Settings, type SettingsPatch } from '@shared/settings'
 
 /**
  * The single settings file. A missing file means defaults (nothing is written until the
@@ -32,7 +32,7 @@ export class SettingsStore {
 
     let problem: string
     try {
-      const parsed = SettingsSchema.safeParse(JSON.parse(text))
+      const parsed = parseSettings(JSON.parse(text))
       if (parsed.success) {
         this.settings = parsed.data
         return []

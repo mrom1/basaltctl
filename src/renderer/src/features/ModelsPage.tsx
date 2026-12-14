@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PackInfo, RemoteCheck, VerifyResult } from '@shared/ipc'
 import { Button, errorText, formatBytes, Progress, Section, TextInput } from '../components/ui'
 import { clearTask, useApp } from '../store'
+import { AddModel } from './AddModel'
 
 export function ModelsPage(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
@@ -12,9 +13,12 @@ export function ModelsPage(): React.JSX.Element {
   const [repoEdit, setRepoEdit] = useState<Record<string, string>>({})
   const [verifying, setVerifying] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const downloadTask = useApp((s) => s.tasks['download'])
+  // A running download keeps its panel open across page changes.
+  const [adding, setAdding] = useState(() => !!downloadTask && !downloadTask.done)
 
   const scan = (): void => void window.api.scanModels().then(setPacks)
-  useEffect(scan, [settings?.basaltDir, settings?.models.extraDirs.length, settings?.profiles.length])
+  useEffect(scan, [settings?.basaltDir, settings?.models.extraDirs.length, settings?.models.extraFiles.length, settings?.profiles.length])
 
   if (!settings) return <div />
 
@@ -26,23 +30,29 @@ export function ModelsPage(): React.JSX.Element {
     scan()
   }
 
+  const handAdded = (path: string): boolean => settings.models.extraFiles.some((f) => f.toLowerCase() === path.toLowerCase())
+
   return (
     <>
+      {adding ? <AddModel onClose={() => setAdding(false)} onAdded={scan} /> : null}
       <Section
         label="Model files"
         aside={
           <div className="row">
-            <Button kind="ghost" onClick={scan}>Rescan</Button>
-            <Button kind="ghost" onClick={async () => {
+            {!adding ? <Button onClick={() => setAdding(true)}>Add model</Button> : null}
+            <Button kind="ghost" title="One .basalt file, wherever it is" onClick={() => window.api.addModelFile()}>Add file</Button>
+            <Button kind="ghost" title="A folder searched for .basalt files, e.g. on another drive" onClick={async () => {
               const dir = await window.api.pickFolder('Add a folder to search for .basalt files')
               if (dir) await window.api.updateSettings({ models: { ...settings.models, extraDirs: [...settings.models.extraDirs, dir] } })
             }}>Add folder</Button>
+            <Button kind="ghost" onClick={scan}>Rescan</Button>
           </div>
         }
       >
         <p className="lede">
-          .basalt packs in the Basalt folder{settings.models.extraDirs.length ? ' and ' + settings.models.extraDirs.join(', ') : ''}. Packs downloaded with
-          <span className="mono"> hf download</span> carry their SHA-256, so they can be verified and compared with the repository.
+          A .basalt pack is one self-contained file: weights, tokenizer, drafters and vision tower. Listed here: packs in the Basalt folder
+          {settings.models.extraDirs.length ? `, in ${settings.models.extraDirs.join(', ')}` : ''}, added by hand, or used by a profile. Packs from
+          <span className="mono"> hf download</span> or Add model carry their SHA-256, so they can be verified and compared with the repository.
         </p>
         {error ? <div className="banner err">{error}</div> : null}
         {verifyTask && !verifyTask.done ? <Progress task={verifyTask} /> : null}
@@ -81,6 +91,7 @@ export function ModelsPage(): React.JSX.Element {
                   }
                 }}>{verifying === p.path ? 'Verifying…' : 'Verify checksum'}</Button>
                 <Button kind="ghost" onClick={() => window.api.openPath(p.path.replace(/[\\/][^\\/]+$/, ''))}>Open folder</Button>
+                {handAdded(p.path) ? <Button kind="ghost" title="The file stays on disk" onClick={() => window.api.removeModelFile(p.path)}>Remove from list</Button> : null}
                 <span className="repo-field">
                   <TextInput mono placeholder="Hugging Face repo, e.g. nokeepai/Qwen4-35B-A3B-Unbound-Basalt" value={repo} onChange={(val) => setRepoEdit({ ...repoEdit, [p.path]: val })} />
                 </span>

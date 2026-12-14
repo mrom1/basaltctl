@@ -7,12 +7,12 @@ one settings file next to it, and Basalt's own look.
 |---|---|
 | **Server** | Start, stop, restart a profile; live GPU power, VRAM, load, temperature; Basalt's own console page embedded; the console log, previous runs with their logs, and VRAM per program. Failed starts are explained in plain language. A Basalt started outside the app is detected and can be stopped. |
 | **Profiles** | Named configurations (model, context, KV format, slots, VRAM reserve, conversation cache, n-gram table on SSD or in RAM, images, idle unload, port, network access, extra flags) with a live preview of the Basalt config they write. Starter "Full speed" and "Gaming" profiles per model; import of an existing `basalt_config.json`; benchmarks per profile with history. |
-| **Models** | The `.basalt` files found, their size and users; checksum verification against the `hf download` record; a Hugging Face update check. |
+| **Models** | Add a model from a Hugging Face link (parallel, resumable download, checked against the published SHA-256); add a single file or a folder; the `.basalt` files found, their size and users; checksum verification; a Hugging Face update check. |
 | **Checks** | GPU and driver, CUDA DLLs, the Python environment, port, model file, VRAM, RAM, FFmpeg, with one-click fixes for the `.venv` and FFmpeg. |
 | **Updates** | Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
 | **Energy** | Power while Basalt runs, kWh and cost per day / week / month, energy per million tokens, and what the same tokens would cost at API prices. |
 | **Clients** | Ready-to-paste settings for Claude Code, Hermes and OpenAI-compatible clients, and a test request. |
-| **Settings** | Basalt folder, tray and autostart, the crash watchdog, gaming mode, the network API key. |
+| **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key. |
 
 Plan and status: [PLAN.md](PLAN.md). What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
 

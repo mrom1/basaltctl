@@ -56,7 +56,14 @@ export const Channels = {
   appSystem: 'app:system',
   appSetLoginItem: 'app:set-login-item',
   lanKeyRegenerate: 'lan:regenerate-key',
-  gamingState: 'gaming:state'
+  makeRoomState: 'make-room:state',
+
+  modelsLookup: 'models:lookup',
+  modelsDownload: 'models:download',
+  modelsDownloadPause: 'models:download-pause',
+  modelsAddFile: 'models:add-file',
+  modelsRemoveFile: 'models:remove-file',
+  diskFree: 'disk:free'
 } as const
 
 export interface AppInfo {
@@ -97,7 +104,7 @@ export interface ServerState {
   exitCode: number | null
   /** Plain-language reason for a failed start or a crash. */
   error: string | null
-  /** Why the server is stopping or restarting, when it was not the user (gaming mode, watchdog). */
+  /** Why the server is stopping or restarting, when it was not the user (make room, watchdog). */
   reason: string | null
 }
 
@@ -275,11 +282,49 @@ export interface SystemInfo {
   canSetLoginItem: boolean
 }
 
-export interface GamingState {
-  /** The watched executable that is running, if any. */
+export interface MakeRoomState {
+  /** The listed program that is running, if any. */
   detected: string | null
-  /** BasaltDeck changed the server for the game and will restore it afterwards. */
+  /** The server was stopped or switched for it and comes back when it closes. */
   active: boolean
+}
+
+// ---- Hugging Face downloads ---------------------------------------------------------------
+
+export interface HfPack {
+  /** Path in the repository. */
+  path: string
+  bytes: number
+  sha256: string
+}
+
+export interface HfRepo {
+  repo: string
+  /** The commit the download is pinned to, so every range comes from the same file. */
+  revision: string
+  gated: boolean
+  packs: HfPack[]
+  /** Basalt configs the repository ships (basalt_*.json). */
+  configs: string[]
+  /** The pack the link pointed at, if it named one. */
+  preselect: string | null
+}
+
+export interface HfLookup {
+  repo: HfRepo
+  /** Where packs of this repository go by default: <basalt>\models\<name>. */
+  defaultDir: string
+  /** Bytes already downloaded per pack path, from an earlier paused download into defaultDir. */
+  partial: Record<string, number>
+}
+
+export interface DownloadRequest {
+  repo: string
+  revision: string
+  gated: boolean
+  pack: HfPack
+  destDir: string
+  addStarterProfiles: boolean
 }
 
 /** The whole surface the renderer can reach, exposed as window.api by the preload. */
@@ -337,17 +382,29 @@ export interface Api {
   systemInfo(): Promise<SystemInfo>
   setLoginItem(enabled: boolean): Promise<SystemInfo>
   regenerateLanKey(): Promise<Settings>
-  gamingState(): Promise<GamingState>
+  makeRoomState(): Promise<MakeRoomState>
+
+  /** Reads a Hugging Face link and lists the repository's .basalt packs. */
+  lookupModel(link: string): Promise<HfLookup>
+  /** Downloads (or resumes) a pack; resolves with its local path. Progress arrives as task "download". */
+  downloadModel(request: DownloadRequest): Promise<string>
+  pauseDownload(): Promise<void>
+  /** Picks a .basalt file anywhere and adds it to the list. */
+  addModelFile(): Promise<Settings>
+  /** Takes a hand-added file off the list (the file stays on disk). */
+  removeModelFile(path: string): Promise<Settings>
+  /** Free bytes on the drive a folder is (or would be) on; null when unknown. */
+  diskFree(path: string): Promise<number | null>
 
   onServerState(cb: (state: ServerState) => void): () => void
   onServerLog(cb: (lines: LogLine[]) => void): () => void
   onGpuSample(cb: (samples: GpuSample[]) => void): () => void
   onTask(cb: (p: TaskProgress) => void): () => void
   onSettings(cb: (s: Settings) => void): () => void
-  onGaming(cb: (g: GamingState) => void): () => void
+  onMakeRoom(cb: (m: MakeRoomState) => void): () => void
 }
 
 export const EventChannels = {
   settingsChanged: 'settings:changed',
-  gamingChanged: 'gaming:changed'
+  makeRoomChanged: 'make-room:changed'
 } as const

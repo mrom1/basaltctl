@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { readFile, rm } from 'node:fs/promises'
-import { basename, dirname, extname } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
-import { Channels, type AppInfo, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
+import { readFile, rm, statfs } from 'node:fs/promises'
+import { basename, dirname, extname, join } from 'node:path'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell } from 'electron'
+import { Channels, type AppInfo, type DownloadRequest, type HfLookup, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
 import { ProfileSchema, type Profile, type Settings, type SettingsPatch } from '@shared/settings'
 import { inspectBasalt } from './basalt'
 import { runBench } from './bench'
@@ -10,7 +10,10 @@ import { runChecks } from './checks'
 import { clientsInfo, testClient } from './clients'
 import type { EnergyMeter } from './energy'
 import { installFfmpeg, installVenv, type Report } from './fixes'
-import type { GamingWatcher } from './gaming'
+import type { MakeRoomWatcher } from './makeRoom'
+import { describeRepo, fileUrl, hfToken, parseHfLink } from './hf'
+import { downloadPack } from './models'
+import { DownloadCancelled, partialBytes } from './util/parallelDownload'
 import { gpuProcesses, type GpuSampler } from './gpu'
 import { checkRemote, scanPacks, verifyPack } from './models'
 import { apiKeyFileFor, buildBasaltConfig, configPathFor, importBasaltConfig, serializeConfig, starterProfiles } from './profiles'
@@ -25,7 +28,7 @@ export interface Services {
   server: ServerManager
   gpu: GpuSampler
   meter: EnergyMeter
-  gaming: GamingWatcher
+  makeRoom: MakeRoomWatcher
   view: () => BasaltPageView | null
   portable: boolean
   warnings: string[]
@@ -125,7 +128,7 @@ export function registerIpc(svc: Services): void {
         ...s,
         profiles,
         activeProfileId: s.activeProfileId === id ? (profiles[0]?.id ?? null) : s.activeProfileId,
-        gaming: { ...s.gaming, gamingProfileId: s.gaming.gamingProfileId === id ? null : s.gaming.gamingProfileId }
+        makeRoom: { ...s.makeRoom, profileId: s.makeRoom.profileId === id ? null : s.makeRoom.profileId }
       }
     })
   })
@@ -237,14 +240,86 @@ export function registerIpc(svc: Services): void {
   // ---- Models
   ipcMain.handle(Channels.modelsScan, () => {
     const s = store.get()
-    return scanPacks([...(s.basaltDir ? [s.basaltDir] : []), ...s.models.extraDirs], s.profiles, s.models.repos)
+    return scanPacks([...(s.basaltDir ? [s.basaltDir] : []), ...s.models.extraDirs], s.models.extraFiles, s.profiles, s.models.repos, s.models.checksums)
   })
-  ipcMain.handle(Channels.modelsVerify, (_e, path: string) => runTask('verify', (r) => verifyPack(path, r)))
+  ipcMain.handle(Channels.modelsVerify, (_e, path: string) => runTask('verify', (r) => verifyPack(path, store.get().models.checksums, r)))
   ipcMain.handle(Channels.modelsCheckRemote, (_e, path: string) => {
-    const repo = Object.entries(store.get().models.repos).find(([k]) => k.toLowerCase() === path.toLowerCase())?.[1]
+    const s = store.get()
+    const repo = Object.entries(s.models.repos).find(([k]) => k.toLowerCase() === path.toLowerCase())?.[1]
     if (!repo) throw new Error('Set the Hugging Face repository for this file first.')
-    return checkRemote(path, repo)
+    return checkRemote(path, repo, s.models.checksums)
   })
+
+  // ---- Hugging Face downloads (Electron's net.fetch follows the system proxy settings)
+  let download: AbortController | null = null
+  const fetchFn = (url: string, init?: RequestInit): Promise<Response> => net.fetch(url, init as RequestInit)
+  ipcMain.handle(Channels.modelsLookup, async (_e, link: string): Promise<HfLookup> => {
+    const parsed = parseHfLink(link)
+    if (!parsed) throw new Error('That is not a Hugging Face model link. Paste e.g. https://huggingface.co/owner/name or owner/name.')
+    const repo = await describeRepo(parsed, fetchFn, await hfToken())
+    const s = store.get()
+    const base = s.basaltDir ?? join(process.env['USERPROFILE'] ?? '.', 'BasaltModels')
+    const defaultDir = join(base, 'models', repo.repo.split('/')[1] ?? repo.repo)
+    const partial: Record<string, number> = {}
+    for (const p of repo.packs) {
+      const got = await partialBytes(join(defaultDir, basename(p.path)), fileUrl(repo.repo, repo.revision, p.path), p.bytes)
+      if (got) partial[p.path] = got
+    }
+    return { repo, defaultDir, partial }
+  })
+  ipcMain.handle(Channels.modelsDownload, async (_e, req: DownloadRequest) => {
+    if (download) throw new Error('A download is already running.')
+    const abort = new AbortController()
+    download = abort
+    try {
+      const token = req.gated ? await hfToken() : null
+      const path = await runTask('download', (r) => downloadPack(req, fetchFn, token, r, abort.signal))
+      await store.mutate((s) => {
+        const searched = [s.basaltDir, ...s.models.extraDirs].filter(Boolean).some((d) => path.toLowerCase().startsWith(`${(d as string).toLowerCase()}\\`))
+        const added = req.addStarterProfiles ? starterProfiles(path, randomUUID) : []
+        return {
+          ...s,
+          models: {
+            ...s.models,
+            extraDirs: searched ? s.models.extraDirs : [...s.models.extraDirs, req.destDir],
+            repos: { ...s.models.repos, [path]: req.repo },
+            checksums: { ...s.models.checksums, [path]: req.pack.sha256 }
+          },
+          profiles: [...s.profiles, ...added],
+          activeProfileId: s.activeProfileId ?? added[0]?.id ?? null
+        }
+      })
+      return path
+    } catch (error) {
+      if (error instanceof DownloadCancelled) throw new Error(error.message)
+      throw error
+    } finally {
+      download = null
+    }
+  })
+  ipcMain.handle(Channels.modelsDownloadPause, () => download?.abort())
+  ipcMain.handle(Channels.modelsAddFile, async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const options = { title: 'Add a .basalt model file', properties: ['openFile' as const], filters: [{ name: 'Basalt model', extensions: ['basalt'] }] }
+    const r = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
+    const path = r.canceled ? null : r.filePaths[0]
+    if (!path) return store.get()
+    return store.mutate((s) => ({ ...s, models: { ...s.models, extraFiles: [...new Set([...s.models.extraFiles, path])] } }))
+  })
+  ipcMain.handle(Channels.diskFree, async (_e, path: string) => {
+    // The folder may not exist yet: ask about the nearest one that does.
+    for (let dir = path; ; dir = dirname(dir)) {
+      try {
+        const s = await statfs(dir)
+        return s.bavail * s.bsize
+      } catch {
+        if (dirname(dir) === dir) return null
+      }
+    }
+  })
+  ipcMain.handle(Channels.modelsRemoveFile, (_e, path: string) =>
+    store.mutate((s) => ({ ...s, models: { ...s.models, extraFiles: s.models.extraFiles.filter((f) => f.toLowerCase() !== path.toLowerCase()) } }))
+  )
 
   // ---- Benchmarks
   ipcMain.handle(Channels.benchRun, async (_e, profileId: string) => {
@@ -275,5 +350,5 @@ export function registerIpc(svc: Services): void {
     return systemInfo()
   })
   ipcMain.handle(Channels.lanKeyRegenerate, () => store.update({ lanKey: newKey() }))
-  ipcMain.handle(Channels.gamingState, () => svc.gaming.getState())
+  ipcMain.handle(Channels.makeRoomState, () => svc.makeRoom.getState())
 }

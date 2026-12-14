@@ -3,7 +3,8 @@ import { parseBenchTable } from '../../src/main/bench'
 import { driverMajor, parseRequirements } from '../../src/main/checks'
 import { explainExit } from '../../src/main/exitReasons'
 import { pickFfmpegAsset } from '../../src/main/fixes'
-import { findWatched, parseTasklist } from '../../src/main/gaming'
+import { findWatched, parseTasklist } from '../../src/main/makeRoom'
+import { parseHfLink, pickPacks } from '../../src/main/hf'
 import { parseGpuProcesses, parseSmiLine } from '../../src/main/gpu'
 import { parseNetstatListener } from '../../src/main/util/net'
 
@@ -53,6 +54,37 @@ describe('GPU readings', () => {
       { pid: 20168, name: 'basalt', dedicatedMib: 18232 },
       { pid: 20128, name: 'Wow', dedicatedMib: 3637 }
     ])
+  })
+})
+
+describe('Hugging Face links', () => {
+  it('reads the forms people paste', () => {
+    expect(parseHfLink('https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt')).toEqual({ repo: 'nokeepai/Qwen4-35B-A3B-Unbound-Basalt' })
+    expect(parseHfLink('nokeepai/Qwen4-35B-A3B-Unbound-Basalt')).toEqual({ repo: 'nokeepai/Qwen4-35B-A3B-Unbound-Basalt' })
+    expect(parseHfLink('hf.co/jesdga/Qwen4-35B-A3B-Basalt/tree/main/')).toEqual({ repo: 'jesdga/Qwen4-35B-A3B-Basalt', revision: 'main' })
+    expect(parseHfLink('https://huggingface.co/nokeepai/X-Basalt/blob/v1.4/Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt')).toEqual({ repo: 'nokeepai/X-Basalt', revision: 'v1.4', file: 'Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt' })
+    expect(parseHfLink('https://huggingface.co/nokeepai/X/resolve/main/sub%20dir/a.basalt')).toEqual({ repo: 'nokeepai/X', revision: 'main', file: 'sub dir/a.basalt' })
+  })
+
+  it('refuses what is not a model repository', () => {
+    expect(parseHfLink('https://huggingface.co/datasets/a/b')).toBeNull()
+    expect(parseHfLink('https://github.com/jesdga95/basalt')).toBeNull()
+    expect(parseHfLink('just words')).toBeNull()
+  })
+
+  it('offers the .basalt packs with checksums, smallest first, and notes the shipped configs', () => {
+    const r = pickPacks([
+      { rfilename: 'Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt', size: 44624659119, lfs: { sha256: 'c0021c', size: 44624659119 } },
+      { rfilename: 'Qwen4-35B-A3B-Unbound-NVFP4.basalt', lfs: { sha256: '5cbfb2', size: 34384265959 } },
+      { rfilename: 'basalt_Q8_0.json', size: 236 },
+      { rfilename: 'README.md', size: 4923 },
+      { rfilename: 'assets/banner.png', lfs: { sha256: 'aa', size: 1 } }
+    ])
+    expect(r.packs.map((p) => [p.path, p.bytes, p.sha256])).toEqual([
+      ['Qwen4-35B-A3B-Unbound-NVFP4.basalt', 34384265959, '5cbfb2'],
+      ['Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt', 44624659119, 'c0021c']
+    ])
+    expect(r.configs).toEqual(['basalt_Q8_0.json'])
   })
 })
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { GamingState, GpuSample, LogLine, ServerState, TaskProgress } from '@shared/ipc'
+import type { GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 
 const MAX_LOG = 5000
@@ -15,10 +15,10 @@ export interface AppState {
   tasks: Record<string, TaskProgress>
   /** Lines of the running task's output, per task. */
   taskLines: Record<string, string[]>
-  gaming: GamingState
+  makeRoom: MakeRoomState
 }
 
-let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, gaming: { detected: null, active: false } }
+let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false } }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<AppState>): void {
@@ -83,8 +83,8 @@ export async function startStore(): Promise<void> {
     const next = p.done ? lines : [...lines, p.message].slice(-400)
     set({ tasks: { ...state.tasks, [p.task]: p }, taskLines: { ...state.taskLines, [p.task]: next } })
   })
-  api.onGaming((gaming) => set({ gaming }))
+  api.onMakeRoom((makeRoom) => set({ makeRoom }))
 
-  const [settings, server, log, gaming] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.gamingState()])
-  set({ settings, server, log, gaming })
+  const [settings, server, log, makeRoom] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState()])
+  set({ settings, server, log, makeRoom })
 }
