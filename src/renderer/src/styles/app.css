@@ -281,10 +281,10 @@ input[type="number"].input { width: 150px; }
 }
 .help-btn:hover, .help-btn.on { color: var(--fg); border-color: var(--basalt-500); }
 .help-menu {
-  position: absolute; right: 0; top: 34px; z-index: 50; width: 300px; padding: 6px;
+  position: absolute; right: 0; top: 34px; z-index: 50; width: max-content; min-width: 260px; max-width: 360px; padding: 6px;
   background: var(--basalt-800); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }
-.help-menu button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer; font-size: 13.5px; }
+.help-menu button { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; font-size: 13.5px; color: var(--fg); white-space: nowrap; }
 .help-menu button:hover { background: var(--basalt-700); }
 .help-menu .muted { font-size: 12px; }
 

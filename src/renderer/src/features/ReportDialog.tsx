@@ -62,11 +62,12 @@ export function ReportDialog({ onClose }: { onClose: () => void }): React.JSX.El
               <input className="input" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="e.g. your Discord or GitHub name, if you want an answer" />
             </label>
             {error ? <div className="banner err">{error}</div> : null}
-            <div className="setup-nav">
-              <Button kind="ghost" onClick={onClose}>Cancel</Button>
+            <div className="row" style={{ marginTop: 22 }}>
               <Button disabled={busy || !what.trim()} onClick={() => run(async () => setReport(await window.api.buildReport({ what, expected, contact })))}>
                 {busy ? 'Collecting…' : 'Collect report'}
               </Button>
+              <Button kind="ghost" onClick={onClose}>Cancel</Button>
+              {!what.trim() ? <span className="muted small">Describe what happened first.</span> : null}
             </div>
           </>
         ) : (

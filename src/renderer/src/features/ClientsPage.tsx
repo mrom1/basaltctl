@@ -3,7 +3,7 @@ import type { ClientsInfo, ClientTestResult } from '@shared/ipc'
 import { Button, Copyable, formatNumber, Section, Tabs } from '../components/ui'
 import { useApp } from '../store'
 
-type Client = 'claude' | 'hermes' | 'openai' | 'test'
+type Client = 'claude' | 'codex' | 'hermes' | 'openai' | 'test'
 
 export function ClientsPage(): React.JSX.Element {
   const server = useApp((s) => s.server)
@@ -49,7 +49,25 @@ export function ClientsPage(): React.JSX.Element {
     `  default: ${info.alias}`
   ].join('\n')
 
-  const curl = `$body = '{"model":"${info.alias}","messages":[{"role":"user","content":"Say hello."}],"max_tokens":32,"reasoning_effort":"none"}'\n(Invoke-RestMethod -Uri '${base}/v1/chat/completions' -Method Post -ContentType 'application/json'${info.apiKey ? ` -Headers @{ Authorization = 'Bearer ${info.apiKey}' }` : ''} -Body $body).choices[0].message.content`
+  // Codex speaks the Responses API (/v1/responses), which Basalt serves. The provider goes into config.toml
+  // beside whatever is there; a profile file selects it, so plain `codex` keeps its usual model.
+  const codexProvider = [
+    '[model_providers.basalt]',
+    'name = "Basalt"',
+    `base_url = "${base}/v1"`,
+    'wire_api = "responses"',
+    ...(info.apiKey ? ['env_key = "BASALT_API_KEY"'] : [])
+  ].join('\n')
+  const codexProfile = [
+    'model_provider = "basalt"',
+    `model = "${info.alias}"`,
+    `model_context_window = ${info.contextLength}`,
+    '# Codex summarises the conversation before it fills the context.',
+    `model_auto_compact_token_limit = ${Math.floor(info.contextLength * 0.9)}`
+  ].join('\n')
+  const codexRun = [...(info.apiKey ? [`$env:BASALT_API_KEY = "${info.apiKey}"`] : []), 'codex --profile basalt'].join('\n')
+
+  const curl =`$body = '{"model":"${info.alias}","messages":[{"role":"user","content":"Say hello."}],"max_tokens":32,"reasoning_effort":"none"}'\n(Invoke-RestMethod -Uri '${base}/v1/chat/completions' -Method Post -ContentType 'application/json'${info.apiKey ? ` -Headers @{ Authorization = 'Bearer ${info.apiKey}' }` : ''} -Body $body).choices[0].message.content`
 
   return (
     <>
@@ -72,7 +90,7 @@ export function ClientsPage(): React.JSX.Element {
       <Tabs<Client>
         value={tab}
         onChange={setTab}
-        tabs={[{ id: 'claude', label: 'Claude Code' }, { id: 'hermes', label: 'Hermes' }, { id: 'openai', label: 'Pi, Open WebUI, others' }, { id: 'test', label: 'Test' }]}
+        tabs={[{ id: 'claude', label: 'Claude Code' }, { id: 'codex', label: 'Codex' }, { id: 'hermes', label: 'Hermes' },{ id: 'openai', label: 'Pi, Open WebUI, others' }, { id: 'test', label: 'Test' }]}
       />
 
       {tab === 'claude' ? (
@@ -80,6 +98,26 @@ export function ClientsPage(): React.JSX.Element {
           <p className="lede">Paste into a PowerShell window, then run claude there. Only that window uses Basalt; other Claude Code sessions stay on Anthropic. Basalt reads Claude Code's session header, so each conversation keeps its slot.</p>
           <Copyable text={claudePs} />
           <p className="muted small">Claude Code's system prompt and tools are tens of thousands of tokens; the first request reads them, later turns reuse them from Basalt's cache.</p>
+        </Section>
+      ) : null}
+
+      {tab === 'codex' ? (
+        <Section label="Codex">
+          <p className="lede">
+            1. Add the Basalt provider to Codex's config file, <span className="mono">%USERPROFILE%\.codex\config.toml</span> (create it if it does not exist).
+            What is already in the file stays as it is.
+          </p>
+          <Copyable text={codexProvider} />
+          <p className="lede">
+            2. Save this as a profile next to it, <span className="mono">%USERPROFILE%\.codex\basalt.config.toml</span>:
+          </p>
+          <Copyable text={codexProfile} />
+          <p className="lede">3. Start Codex with the profile. Plain <span className="mono">codex</span> keeps using OpenAI.</p>
+          <Copyable text={codexRun} />
+          <p className="muted small">
+            Profile files need Codex 0.134 or newer; older versions take the same lines under a <span className="mono">[profiles.basalt]</span> table in
+            config.toml. Codex does not know this model's name, so it may say it has no metadata for it; that is harmless.
+          </p>
         </Section>
       ) : null}
 

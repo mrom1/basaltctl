@@ -79,10 +79,10 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
         <button className={`help-btn${help || page === 'guide' ? ' on' : ''}`} aria-label="Help" title="Help" onClick={() => setHelp(!help)}>?</button>
         {help ? (
           <div className="help-menu" role="menu">
-            <button role="menuitem" onClick={() => pick(onTour)}>Show me around<span className="muted">a short tour of the pages</span></button>
-            <button role="menuitem" onClick={() => pick(() => onPage('guide'))}>Guide<span className="muted">how everything works</span></button>
-            <button role="menuitem" onClick={() => pick(onSetup)}>Run setup again<span className="muted">find or install Basalt, requirements, model</span></button>
-            <button role="menuitem" onClick={() => pick(onReport)}>Report a problem<span className="muted">collect what happened, see it, then send or save it</span></button>
+            <button role="menuitem" onClick={() => pick(onTour)}>Show me around<span className="muted">A short tour of the pages</span></button>
+            <button role="menuitem" onClick={() => pick(() => onPage('guide'))}>Guide<span className="muted">How everything works</span></button>
+            <button role="menuitem" onClick={() => pick(onSetup)}>Run setup again<span className="muted">Find Basalt, requirements, a model</span></button>
+            <button role="menuitem" onClick={() => pick(onReport)}>Report a problem<span className="muted">Collect the details and save them</span></button>
           </div>
         ) : null}
       </div>

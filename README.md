@@ -13,7 +13,7 @@ Windows 10/11 x64 with an NVIDIA Blackwell GPU (RTX 50-series), as Basalt itself
 | **Checks** | GPU and driver, CUDA DLLs, the Python environment, port, model file, VRAM, RAM, FFmpeg, with one-click fixes for the `.venv` and FFmpeg. |
 | **Updates** | New basaltctl versions from this repository's releases (download, verify, restart). Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
 | **Energy** | Power while Basalt runs, kWh and cost per day / week / month, energy per million tokens, and what the same tokens would cost at API prices. A history chart (30 days or 12 months; click a month for its days, a day for its hours) of energy, cost, tokens or running time, with a table of each period. |
-| **Clients** | Ready-to-paste settings for Claude Code, Hermes and OpenAI-compatible clients, and a test request. |
+| **Clients** | Ready-to-paste settings for Claude Code, Codex, Hermes and OpenAI-compatible clients, and a test request. |
 | **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key, preview versions, logs and diagnostics. |
 
 Plan and status: [PLAN.md](PLAN.md). What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
