@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { HANDOFF } from '@shared/branding'
 import { useApp } from '../store'
 
@@ -12,6 +12,10 @@ interface Topic {
 export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: () => void }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const dir = settings?.basaltDir ?? '<Basalt folder>'
+  const [settingsPath, setSettingsPath] = useState('%APPDATA%\\basaltctl\\basaltctl.json')
+  useEffect(() => {
+    void window.api.appInfo().then((i) => setSettingsPath(i.settingsPath))
+  }, [])
 
   const topics: Topic[] = [
     {
@@ -76,7 +80,7 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
       id: 'handoff',
       title: HANDOFF,
       body: (
-        <p>List programs (e.g. Wow.exe, UnrealEditor.exe) in Settings. When one starts while Basalt runs, Basalt either stops (freeing all its VRAM) or restarts with a lighter profile; when the program closes, your profile starts again. It reacts to a program starting, so a game that already runs when you start Basalt is left alone.</p>
+        <p>For programs that need the GPU themselves, such as a game or Unreal Editor. In Settings, start the program once and pick it from "Add a running program" (sorted by the VRAM each uses), browse for its .exe, or type its name. When one starts while Basalt runs, Basalt either stops (freeing all its VRAM) or restarts with a lighter profile; when the program closes, your profile starts again. It reacts to a program starting, so a game that already runs when you start Basalt is left alone.</p>
       )
     },
     {
@@ -99,7 +103,7 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
       body: (
         <table className="table">
           <tbody>
-            <tr><td>Settings, profiles, energy history</td><td className="mono">{settings ? 'basaltctl.json next to the app' : ''}</td></tr>
+            <tr><td>Settings, profiles, energy history</td><td className="mono">{settingsPath}</td></tr>
             <tr><td>Basalt</td><td className="mono">{dir}</td></tr>
             <tr><td>Configs written per profile, Basalt's token counts</td><td className="mono">{dir}\basaltctl</td></tr>
             <tr><td>Downloaded models (default)</td><td className="mono">{dir}\models\&lt;repository&gt;</td></tr>

@@ -2,31 +2,44 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { resolveSettingsPath, type PathInputs } from '../../src/main/paths'
 
+const appData = join('C:', 'Users', 'u', 'AppData', 'Roaming')
 const base: PathInputs = {
   argv: ['basaltctl.exe'],
-  env: {},
+  env: { PORTABLE_EXECUTABLE_DIR: join('D:', 'Tools') },
   isPackaged: true,
   execPath: join('C:', 'Temp', 'unpacked', 'basaltctl.exe'),
-  cwd: join('C:', 'work')
+  cwd: join('C:', 'work'),
+  appData,
+  fileExists: () => false
 }
 
 describe('resolveSettingsPath', () => {
-  it('puts the file next to the portable exe, not in the temp folder it unpacks to', () => {
-    const r = resolveSettingsPath({ ...base, env: { PORTABLE_EXECUTABLE_DIR: join('D:', 'Tools') } })
+  it('keeps settings in %APPDATA%\\basaltctl by default', () => {
+    expect(resolveSettingsPath(base)).toEqual({ path: join(appData, 'basaltctl', 'basaltctl.json'), portable: false })
+  })
+
+  it('uses the file next to the portable exe (not its temp folder) when there is one: portable mode', () => {
+    const r = resolveSettingsPath({ ...base, fileExists: (p) => p === join('D:', 'Tools', 'basaltctl.json') })
     expect(r).toEqual({ path: join('D:', 'Tools', 'basaltctl.json'), portable: true })
   })
 
-  it('puts the file next to an unpacked packaged executable', () => {
-    expect(resolveSettingsPath(base)).toEqual({ path: join('C:', 'Temp', 'unpacked', 'basaltctl.json'), portable: false })
+  it('treats an old BasaltDeck.json next to the exe as portable mode too (it is renamed on start)', () => {
+    const r = resolveSettingsPath({ ...base, fileExists: (p) => p === join('D:', 'Tools', 'BasaltDeck.json') })
+    expect(r).toEqual({ path: join('D:', 'Tools', 'basaltctl.json'), portable: true })
   })
 
-  it('uses .dev-data in the working directory for a dev run, even if the portable variable leaks in', () => {
-    const r = resolveSettingsPath({ ...base, isPackaged: false, env: { PORTABLE_EXECUTABLE_DIR: 'D:\\Tools' } })
-    expect(r.path).toBe(join('C:', 'work', '.dev-data', 'basaltctl.json'))
+  it('looks next to an unpacked packaged executable when there is no portable launcher', () => {
+    const exeDir = join('C:', 'Temp', 'unpacked')
+    const r = resolveSettingsPath({ ...base, env: {}, fileExists: (p) => p === join(exeDir, 'basaltctl.json') })
+    expect(r).toEqual({ path: join(exeDir, 'basaltctl.json'), portable: true })
+  })
+
+  it('uses .dev-data in the working directory for a dev run', () => {
+    expect(resolveSettingsPath({ ...base, isPackaged: false }).path).toBe(join('C:', 'work', '.dev-data', 'basaltctl.json'))
   })
 
   it('lets --settings= override everything', () => {
-    const r = resolveSettingsPath({ ...base, argv: ['x', '--settings=E:\\s.json'], env: { PORTABLE_EXECUTABLE_DIR: 'D:\\Tools' } })
+    const r = resolveSettingsPath({ ...base, argv: ['x', '--settings=E:\\s.json'], fileExists: () => true })
     expect(r).toEqual({ path: 'E:\\s.json', portable: false })
   })
 })

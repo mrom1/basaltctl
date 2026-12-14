@@ -89,7 +89,7 @@ function Welcome({ onNext }: { onNext: () => void }): React.JSX.Element {
         <li>let you pick a model you have, or download one;</li>
         <li>create ready-made profiles for it.</li>
       </ol>
-      <p className="muted small">Everything it changes stays in the Basalt folder you choose and in basaltctl.json next to this app. You can skip any step and do it later on the pages.</p>
+      <p className="muted small">Everything it changes stays in the Basalt folder you choose and in basaltctl's settings file (%APPDATA%\basaltctl). You can skip any step and do it later on the pages.</p>
       <Nav onNext={onNext} nextLabel="Start" />
     </>
   )

@@ -1,7 +1,8 @@
 # basaltctl
 
-A portable Windows control app for the [Basalt](https://github.com/jesdga95/basalt) local inference engine. One
-exe, one settings file next to it, and Basalt's own look. An unofficial companion, not part of the Basalt project.
+A Windows control app for the [Basalt](https://github.com/jesdga95/basalt) local inference engine: one portable
+exe, one settings file, and Basalt's own look. An unofficial companion, not part of the Basalt project.
+Windows 10/11 x64 with an NVIDIA Blackwell GPU (RTX 50-series), as Basalt itself needs.
 (It was called BasaltDeck at first; its settings and folders are carried over on first start.)
 
 | Page | What it does |
@@ -10,7 +11,7 @@ exe, one settings file next to it, and Basalt's own look. An unofficial companio
 | **Profiles** | Named configurations (model, context, KV format, slots, VRAM reserve, conversation cache, n-gram table on SSD or in RAM, images, idle unload, port, network access, extra flags) with a live preview of the Basalt config they write. Starter "Full speed" and "Shared GPU" profiles per model; import of an existing `basalt_config.json`; benchmarks per profile with history. |
 | **Models** | Add a model from a Hugging Face link (parallel, resumable download, checked against the published SHA-256); add a single file or a folder; the `.basalt` files found, their size and users; checksum verification; a Hugging Face update check. |
 | **Checks** | GPU and driver, CUDA DLLs, the Python environment, port, model file, VRAM, RAM, FFmpeg, with one-click fixes for the `.venv` and FFmpeg. |
-| **Updates** | Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
+| **Updates** | New basaltctl versions from this repository's releases (download, verify, restart). Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
 | **Energy** | Power while Basalt runs, kWh and cost per day / week / month, energy per million tokens, and what the same tokens would cost at API prices. |
 | **Clients** | Ready-to-paste settings for Claude Code, Hermes and OpenAI-compatible clients, and a test request. |
 | **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key. |
@@ -31,7 +32,15 @@ Put `basaltctl-<version>-portable.exe` anywhere and start it. On the first start
 3. **Model:** one already on the PC, or one of the models Basalt's own README lists, downloaded from Hugging Face.
 4. **Profiles:** "Full speed" and "Shared GPU" for that model.
 
-A tour and a guide are behind the **?** in the title bar. Settings go to `basaltctl.json` next to the exe.
+A tour and a guide are behind the **?** in the title bar.
+
+**Where things are.** Settings, profiles and energy history: `%APPDATA%\basaltctl\basaltctl.json`. Portable mode: a
+`basaltctl.json` next to the exe is used instead, so exe and settings can travel together. Everything Basalt
+needs (configs per profile, models by default, `.venv`, portable Python, CUDA libraries) stays in the Basalt folder.
+
+**Updating basaltctl.** It looks for new releases here on start (Settings can turn that off); Updates downloads the
+new exe next to the old one, checks it against the SHA-256 GitHub publishes for the release file, and on restart
+swaps it in and starts again, with a running profile resumed.
 
 ## Develop
 
@@ -59,6 +68,18 @@ node tests/e2e/cdp.mjs shot energy.png
 ```
 
 Dev runs keep Electron's own data in `%APPDATA%\basaltctl-dev`, apart from the installed app.
+
+## Release
+
+```powershell
+npm version patch --no-git-tag-version          # or minor / major; commit the bump on main
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 [-NotesFile notes.md]
+```
+
+The script tests, builds `dist\basaltctl-<version>-portable.exe`, tags and pushes, and creates the GitHub release
+with the exe (`gh` must be logged in). Running copies pick it up from the release. The update path can be tried
+without publishing: `BASALTCTL_UPDATE_API=http://127.0.0.1:<port>` points the app at a local stand-in for the
+GitHub API (see `docs/verified.md`).
 
 ## Credits
 

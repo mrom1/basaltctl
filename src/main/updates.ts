@@ -4,7 +4,7 @@ import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
 import type { Report } from './fixes'
 import { installVenv } from './fixes'
 import { LEGACY_BASALT_ITEMS } from './legacy'
-import { download, extractZip, getJson } from './util/download'
+import { downloadVerified, extractZip, getJson } from './util/download'
 
 const REPO = 'jesdga95/basalt'
 const WORK = '.basaltctl-update'
@@ -22,7 +22,7 @@ interface GhRelease {
   prerelease: boolean
   published_at: string
   html_url: string
-  assets: { name: string; browser_download_url: string; size: number }[]
+  assets: { name: string; browser_download_url: string; size: number; digest?: string | null }[]
 }
 
 interface Manifest {
@@ -54,7 +54,8 @@ export function toReleases(json: GhRelease[], arch: string = process.arch): Rele
       const asset = r.assets.find((a) => a.name === windowsAssetName(version, arch))
       return {
         version, tag: r.tag_name, publishedAt: r.published_at, notes: r.body ?? '', url: r.html_url,
-        assetUrl: asset?.browser_download_url ?? null, assetSize: asset?.size ?? null
+        assetUrl: asset?.browser_download_url ?? null, assetSize: asset?.size ?? null,
+        sha256: asset?.digest?.startsWith('sha256:') ? asset.digest.slice(7) : null
       }
     })
     .sort((x, y) => compareVersions(y.version, x.version))
@@ -179,9 +180,7 @@ export async function installRelease(basaltDir: string, release: ReleaseInfo, in
   await rm(work, { recursive: true, force: true })
   try {
     const zip = join(work, windowsAssetName(release.version))
-    await download(release.assetUrl, zip, (got, total) =>
-      report(`Downloading Basalt ${release.version}: ${(got / 1048576).toFixed(0)} of ${((total ?? 0) / 1048576).toFixed(0)} MB`, total ? (got / total) * 0.8 : null)
-    )
+    await downloadVerified(release.assetUrl, zip, release.sha256, `Basalt ${release.version}`, report, 0, 0.8)
     report('Extracting', 0.82)
     const staging = join(work, 'staging')
     await extractZip(zip, staging)

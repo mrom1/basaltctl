@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import type { AppInfo, BasaltInstall, SystemInfo } from '@shared/ipc'
 import { Button, Copyable, Field, Section, Select, Toggle } from '../components/ui'
 import { HANDOFF } from '@shared/branding'
+import { ProgramPicker } from '../components/ProgramPicker'
 import { useApp } from '../store'
 
 export function SettingsPage({ install, info }: { install: BasaltInstall | null; info: AppInfo }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const handoff = useApp((s) => s.makeRoom)
   const [system, setSystem] = useState<SystemInfo | null>(null)
-  const [processText, setProcessText] = useState<string | null>(null)
 
   useEffect(() => {
     void window.api.systemInfo().then(setSystem)
@@ -42,25 +42,19 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
           <Toggle checked={system?.loginItem ?? false} onChange={async (v) => setSystem(await window.api.setLoginItem(v))} label={<>Start with Windows, in the tray{system && !system.canSetLoginItem ? <span className="muted"> · only for the packaged exe</span> : null}</>} />
           <Toggle checked={app.autoStart} onChange={(v) => setApp({ autoStart: v })} label="Start the active profile when basaltctl starts" />
           <Toggle checked={app.watchdog} onChange={(v) => setApp({ watchdog: v })} label="Restart Basalt when it crashes (up to 3 times in 10 minutes), with a notification" />
+          <Toggle checked={app.checkAppUpdates} onChange={(v) => setApp({ checkAppUpdates: v })} label="Look for new basaltctl versions on GitHub when it starts (Updates shows a dot)" />
         </div>
       </Section>
 
       <Section label={<>{HANDOFF}{handoff.detected ? <span className="accent"> · {handoff.detected} running{handoff.active ? ', Basalt stepped aside' : ''}</span> : null}</>}>
-        <p className="lede">When one of these programs starts while Basalt runs, Basalt hands the GPU over: it stops, or restarts with a lighter profile. When the program closes, your profile starts again. Checked every 10 seconds.</p>
+        <p className="lede">
+          For programs that need the GPU themselves, such as a game or Unreal Editor. When one of them starts while Basalt runs, Basalt hands the GPU over:
+          it stops, or restarts with a lighter profile. When the program closes, your profile starts again. Checked every 10 seconds.
+        </p>
         <div className="form">
           <Field label="Enabled"><Toggle checked={m.enabled} onChange={(v) => setHandoff({ enabled: v })} label="Hand the GPU over when these programs run" /></Field>
-          <Field label="Programs" wide hint="One executable name per line, as in Task Manager's Details tab, e.g. Wow.exe or UnrealEditor.exe.">
-            <textarea
-              className="input mono"
-              rows={4}
-              value={processText ?? m.processes.join('\n')}
-              onChange={(e) => setProcessText(e.target.value)}
-              onBlur={async () => {
-                if (processText === null) return
-                await setHandoff({ processes: processText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) })
-                setProcessText(null)
-              }}
-            />
+          <Field label="Programs" wide>
+            <ProgramPicker value={m.processes} onChange={(processes) => void setHandoff({ processes })} />
           </Field>
           <Field label="Basalt then">
             <Select value={m.action} options={[{ value: 'stop', label: 'Stops (frees all its VRAM)' }, { value: 'profile', label: 'Switches to a lighter profile' }]} onChange={(v) => setHandoff({ action: v })} />
@@ -83,7 +77,12 @@ export function SettingsPage({ install, info }: { install: BasaltInstall | null;
       </Section>
 
       <Section label="Settings file">
-        <p className="lede">Everything basaltctl remembers is in this one file{info.portable ? ', next to the exe' : ''}. Copy the exe and this file to move basaltctl.</p>
+        <p className="lede">
+          Everything basaltctl remembers is in this one file.{' '}
+          {info.portable
+            ? 'It sits next to the exe (portable mode): copy both to move basaltctl to another PC or a USB drive.'
+            : 'For portable mode, move it next to basaltctl.exe: a settings file there is always used first.'}
+        </p>
         <div className="field">
           <span className="value">{info.settingsPath}</span>
           <Button kind="ghost" onClick={() => window.api.openPath(info.settingsPath.replace(/[\\/][^\\/]+$/, ''))}>Open folder</Button>

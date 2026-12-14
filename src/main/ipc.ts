@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell } from 'electron'
-import { Channels, type AppInfo, type DownloadRequest, type HfLookup, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
+import { Channels, type AppInfo, type AppRelease, type DownloadRequest, type HfLookup, type SystemInfo, type TaskProgress, type ViewBounds } from '@shared/ipc'
 import { ProfileSchema, type Profile, type Settings, type SettingsPatch } from '@shared/settings'
 import { inspectBasalt } from './basalt'
 import { runBench } from './bench'
@@ -10,7 +10,8 @@ import { runChecks } from './checks'
 import { clientsInfo, testClient } from './clients'
 import type { EnergyMeter } from './energy'
 import { installFfmpeg, installVenv, type Report } from './fixes'
-import { gpuProcesses, type GpuSampler } from './gpu'
+import { gpuProcesses, runningPrograms, type GpuSampler } from './gpu'
+import { checkAppUpdate, downloadAppUpdate, relaunchArgs, scheduleSwap } from './selfUpdate'
 import { describeRepo, fileUrl, hfToken, parseHfLink } from './hf'
 import { defaultInstallDir, findInstalls, installBasalt, installCudaRuntime, installVcRuntime, modelSuggestions } from './install'
 import type { MakeRoomWatcher } from './makeRoom'
@@ -202,6 +203,25 @@ export function registerIpc(svc: Services): void {
     return store.update({ basaltDir: dir })
   })
   ipcMain.handle(Channels.setupSuggestions, () => modelSuggestions(store.get().basaltDir))
+
+  // ---- GPU handoff: what is running now
+  ipcMain.handle(Channels.runningPrograms, () => runningPrograms(svc.gpu.latest[0]?.memTotalMib ?? null))
+
+  // ---- basaltctl's own updates
+  ipcMain.handle(Channels.appUpdateCheck, () => checkAppUpdate(app.getVersion()))
+  ipcMain.handle(Channels.appUpdateDownload, async () => {
+    const check = await checkAppUpdate(app.getVersion())
+    if (!check.newer || !check.latest) throw new Error(check.error ?? 'basaltctl is up to date.')
+    await runTask('app-update', (r) => downloadAppUpdate(check.latest as AppRelease, r))
+    return checkAppUpdate(app.getVersion())
+  })
+  ipcMain.handle(Channels.appUpdateRestart, async () => {
+    // A running profile starts again in the new version.
+    const s = server.getState()
+    const resume = s.status === 'ready' || s.status === 'starting' ? s.profileId : null
+    await scheduleSwap(relaunchArgs(process.argv, resume))
+    app.quit()
+  })
 
   // ---- Updates
   const installedVersion = async (dir: string): Promise<string> => {

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress } from '@shared/ipc'
+import type { AppUpdateCheck, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 
 const MAX_LOG = 5000
@@ -18,9 +18,11 @@ export interface AppState {
   makeRoom: MakeRoomState
   /** The setup or the tour covers the window; the embedded Basalt page (a native view above all HTML) hides. */
   overlay: boolean
+  /** The latest basaltctl update check (the automatic one after start, or the user's). */
+  appUpdate: AppUpdateCheck | null
 }
 
-let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false }, overlay: false }
+let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false }, overlay: false, appUpdate: null }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<AppState>): void {
@@ -48,6 +50,10 @@ export function useTaskLines(task: string): string[] {
 
 export function getApp(): AppState {
   return state
+}
+
+export function setAppUpdate(appUpdate: AppUpdateCheck): void {
+  set({ appUpdate })
 }
 
 export function setOverlay(overlay: boolean): void {
@@ -90,6 +96,7 @@ export async function startStore(): Promise<void> {
     set({ tasks: { ...state.tasks, [p.task]: p }, taskLines: { ...state.taskLines, [p.task]: next } })
   })
   api.onMakeRoom((makeRoom) => set({ makeRoom }))
+  api.onAppUpdate((appUpdate) => set({ appUpdate }))
 
   const [settings, server, log, makeRoom] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState()])
   set({ settings, server, log, makeRoom })

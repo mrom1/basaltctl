@@ -138,6 +138,33 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
 - **Setup walk-through** (isolated test instance, fresh settings): found Basalt, checks all OK, picked the pack,
   created "Full speed" and "Shared GPU" with Full speed active; tour, ? menu and Guide rendered.
 
+## basaltctl updating itself (2026-12-14)
+
+- The portable exe's launcher stays running while the app runs and keeps the exe locked: neither overwriting
+  ("cannot access the file because it is being used by another process") nor renaming worked. So the new exe is
+  downloaded to `basaltctl.exe.new` and a helper swaps it after the launcher exits.
+- A helper spawned by the app (even `detached`) never ran its swap: the launcher runs the app in a job object that
+  ends every child when the launcher exits, which is exactly when the helper starts working. Run by hand, the same
+  script swapped and relaunched correctly. Created through WMI (`Win32_Process.Create`), the helper is a child of
+  the WMI service, outside the job, and it worked.
+- GitHub release assets carry `digest: "sha256:…"`; the app checks downloads of itself and of Basalt against it.
+- End to end against a local stand-in for the GitHub API (`BASALTCTL_UPDATE_API`) serving a real v0.1.1 build:
+  v0.1.0 found it, downloaded and verified it, restarted, and v0.1.1 came up from the same path with the same
+  arguments (its DevTools port answered); the old exe and the helper's files were gone.
+- While `mrom1/basaltctl` is private, `GET /repos/mrom1/basaltctl/releases` answers 404 without a login; the app
+  says releases may not be public yet.
+
+## GPU handoff program list
+
+- `Get-Process` with `MainWindowHandle` plus the GPU memory counters lists what a user would pick: here WoW at
+  4.9 GiB first, then browsers and launchers; Basalt, basaltctl and Windows' own shell processes are left out.
+  The list shows window titles, which can be private (browser tabs): it is only shown in the app, never stored.
+
+## Settings location
+
+- Default `%APPDATA%\basaltctl\basaltctl.json`; a `basaltctl.json` (or old `BasaltDeck.json`) next to the exe wins
+  (portable mode), so the installed copy at `C:\Apps\basaltctl` keeps its file.
+
 ## Testing beside a running basaltctl
 
 - Dev runs (`electron.exe .`) and the installed exe used the same Electron userData folder, so they shared the

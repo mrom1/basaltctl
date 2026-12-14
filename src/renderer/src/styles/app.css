@@ -251,6 +251,26 @@ input[type="number"].input { width: 150px; }
 .bar-v { width: 100%; background: var(--ember); border-radius: 2px 2px 0 0; min-height: 1px; }
 .bars-axis { display: flex; justify-content: space-between; max-width: 1100px; margin-top: 6px; }
 
+/* ---- GPU handoff program picker ---- */
+.picker { max-width: 860px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.prog-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--accent-line); border-radius: 14px; font: 12.5px var(--font-mono); color: var(--fg); }
+.prog-chip button { background: none; border: 0; color: var(--fg-3); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
+.prog-chip button:hover { color: var(--err); }
+.running { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; max-height: 360px; overflow: auto; }
+.running-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px 8px; }
+.running-row { display: grid; grid-template-columns: 22px 1fr 200px; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 8px; cursor: pointer; color: var(--fg); }
+.running-row:hover { background: var(--basalt-800); }
+.running-row.on { background: rgba(255, 122, 61, .07); }
+.running-check { font: 13px var(--font-mono); color: var(--fg-3); text-align: center; }
+.running-row.on .running-check { color: var(--accent); }
+.running-name { display: flex; flex-direction: column; min-width: 0; }
+.running-name .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.running-vram { display: grid; grid-template-columns: 1fr 70px; gap: 8px; align-items: center; text-align: right; }
+.running-vram .bar, .running-vram .bar-fill { display: block; }
+.running-row.on .bar-fill { background: var(--accent); }
+.nav-badge { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 5px; vertical-align: 6px; }
+
 /* ---- Help menu in the title bar ---- */
 .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
 .link:hover { text-decoration: underline; }

@@ -5,10 +5,8 @@ import type { BasaltCandidate, ModelSuggestion } from '@shared/ipc'
 import { inspectBasalt } from './basalt'
 import type { Report } from './fixes'
 import { checkUpdates } from './updates'
-import { download, downloadVerified, extractZip, getJson } from './util/download'
+import { downloadVerified, extractZip, getJson } from './util/download'
 import { run } from './util/exec'
-
-const MB = 1048576
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -109,7 +107,7 @@ export async function installBasalt(targetDir: string, report: Report): Promise<
   const work = join(parent, `.basaltctl-install-${Date.now()}`)
   try {
     const zip = join(work, basename(release.assetUrl))
-    await download(release.assetUrl, zip, (got, total) => report(`Downloading Basalt ${release.version}: ${(got / MB).toFixed(0)} of ${((total ?? 0) / MB).toFixed(0)} MB`, total ? (got / total) * 0.85 : null))
+    await downloadVerified(release.assetUrl, zip, release.sha256, `Basalt ${release.version}`, report, 0, 0.85)
     report('Extracting', 0.9)
     await extractZip(zip, join(work, 'x'))
     const top = await readdir(join(work, 'x'))

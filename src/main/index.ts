@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, Notification } from 'electron'
 import { APP_ID } from '@shared/branding'
@@ -8,6 +9,7 @@ import { MakeRoomWatcher } from './makeRoom'
 import { GpuSampler } from './gpu'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
+import { checkAppUpdate, cleanupAfterUpdate } from './selfUpdate'
 import { ServerManager } from './server'
 import { SettingsStore } from './settingsStore'
 import { AppTray, attachCloseToTray } from './tray'
@@ -46,7 +48,10 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     app.setAppUserModelId(APP_ID)
 
-    const location = resolveSettingsPath({ argv: process.argv, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, cwd: process.cwd() })
+    const location = resolveSettingsPath({
+      argv: process.argv, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, cwd: process.cwd(),
+      appData: app.getPath('appData'), fileExists: existsSync
+    })
     const store = new SettingsStore(location.path, (s) => broadcast(EventChannels.settingsChanged, s))
     // Carry over what the app left on disk while it was called BasaltDeck; a failure is a warning, not a stop.
     const migrationWarnings: string[] = []
@@ -116,7 +121,19 @@ if (!app.requestSingleInstanceLock()) {
     server.startExternalPoll()
 
     const s = store.get()
-    if (s.app.autoStart && s.activeProfileId) void server.start(s.activeProfileId, 'started with basaltctl')
+    // After a self-update the profile that ran before comes back; otherwise the autostart setting decides.
+    const resume = process.argv.find((a) => a.startsWith('--resume-profile='))?.slice('--resume-profile='.length)
+    if (resume && s.profiles.some((p) => p.id === resume)) void server.start(resume, 'back after updating basaltctl')
+    else if (s.app.autoStart && s.activeProfileId) void server.start(s.activeProfileId, 'started with basaltctl')
+
+    void cleanupAfterUpdate()
+    if (s.app.checkAppUpdates) {
+      setTimeout(() => {
+        void checkAppUpdate(app.getVersion()).then((u) => {
+          if (u.newer) broadcast(EventChannels.appUpdate, u)
+        })
+      }, 8000)
+    }
 
     app.on('before-quit', (event) => {
       if (quitting) return

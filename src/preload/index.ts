@@ -76,12 +76,18 @@ const api: Api = {
   installBasalt: (dir) => invoke(Channels.setupInstallBasalt, dir),
   modelSuggestions: () => invoke(Channels.setupSuggestions),
 
+  runningPrograms: () => invoke(Channels.runningPrograms),
+  checkAppUpdate: () => invoke(Channels.appUpdateCheck),
+  downloadAppUpdate: () => invoke(Channels.appUpdateDownload),
+  restartToUpdate: () => invoke(Channels.appUpdateRestart),
+
   onServerState: (cb) => subscribe(Channels.serverState, cb),
   onServerLog: (cb) => subscribe(Channels.serverLog, cb),
   onGpuSample: (cb) => subscribe(Channels.gpuSample, cb),
   onTask: (cb) => subscribe(Channels.task, cb),
   onSettings: (cb) => subscribe(EventChannels.settingsChanged, cb),
-  onMakeRoom: (cb) => subscribe(EventChannels.makeRoomChanged, cb)
+  onMakeRoom: (cb) => subscribe(EventChannels.makeRoomChanged, cb),
+  onAppUpdate: (cb) => subscribe(EventChannels.appUpdate, cb)
 }
 
 contextBridge.exposeInMainWorld('api', api)

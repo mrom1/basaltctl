@@ -68,7 +68,12 @@ export const Channels = {
   setupFind: 'setup:find',
   setupDefaultDir: 'setup:default-dir',
   setupInstallBasalt: 'setup:install-basalt',
-  setupSuggestions: 'setup:suggestions'
+  setupSuggestions: 'setup:suggestions',
+
+  runningPrograms: 'make-room:running-programs',
+  appUpdateCheck: 'app-update:check',
+  appUpdateDownload: 'app-update:download',
+  appUpdateRestart: 'app-update:restart'
 } as const
 
 /** A Basalt install found on this PC. */
@@ -157,6 +162,39 @@ export interface ViewBounds {
 
 // ---- GPU ----------------------------------------------------------------------------------
 
+/** A running program GPU handoff can watch for. */
+export interface RunningProgram {
+  /** Executable name, e.g. "Wow.exe". */
+  exe: string
+  /** Its main window's title, when it has one. */
+  title: string
+  /** Dedicated VRAM it holds now, MiB. */
+  vramMib: number
+}
+
+/** A basaltctl release on GitHub. */
+export interface AppRelease {
+  version: string
+  publishedAt: string
+  notes: string
+  url: string
+  assetUrl: string | null
+  assetSize: number | null
+  /** From GitHub's asset digest; null on releases older than digests. */
+  sha256: string | null
+}
+
+export interface AppUpdateCheck {
+  current: string
+  latest: AppRelease | null
+  newer: boolean
+  /** The portable exe can update itself; other builds link to the release. */
+  canUpdate: boolean
+  /** The newer release is downloaded and verified, waiting for a restart. */
+  downloaded: boolean
+  error: string | null
+}
+
 export interface GpuSample {
   t: number
   index: number
@@ -206,6 +244,8 @@ export interface ReleaseInfo {
   notes: string
   assetUrl: string | null
   assetSize: number | null
+  /** The archive's SHA-256 from GitHub's asset digest, when GitHub has one. */
+  sha256: string | null
   url: string
 }
 
@@ -427,15 +467,28 @@ export interface Api {
   /** Models to suggest, from the installed Basalt's README. */
   modelSuggestions(): Promise<ModelSuggestion[]>
 
+  /** Programs running now (with a window or VRAM), most VRAM first, to pick for GPU handoff. */
+  runningPrograms(): Promise<RunningProgram[]>
+
+  /** Looks for a newer basaltctl on GitHub. */
+  checkAppUpdate(): Promise<AppUpdateCheck>
+  /** Downloads and verifies it next to the running exe. Task "app-update". */
+  downloadAppUpdate(): Promise<AppUpdateCheck>
+  /** Quits (stopping Basalt), swaps in the downloaded exe and starts it, resuming a running profile. */
+  restartToUpdate(): Promise<void>
+
   onServerState(cb: (state: ServerState) => void): () => void
   onServerLog(cb: (lines: LogLine[]) => void): () => void
   onGpuSample(cb: (samples: GpuSample[]) => void): () => void
   onTask(cb: (p: TaskProgress) => void): () => void
   onSettings(cb: (s: Settings) => void): () => void
   onMakeRoom(cb: (m: MakeRoomState) => void): () => void
+  /** The update check basaltctl makes by itself shortly after it starts. */
+  onAppUpdate(cb: (u: AppUpdateCheck) => void): () => void
 }
 
 export const EventChannels = {
   settingsChanged: 'settings:changed',
-  makeRoomChanged: 'make-room:changed'
+  makeRoomChanged: 'make-room:changed',
+  appUpdate: 'app-update:available'
 } as const

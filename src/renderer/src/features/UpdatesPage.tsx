@@ -1,7 +1,74 @@
 import { useEffect, useState } from 'react'
 import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
 import { Button, errorText, Progress, Section } from '../components/ui'
-import { clearTask, useApp, useTaskLines } from '../store'
+import { clearTask, setAppUpdate, useApp, useTaskLines } from '../store'
+
+/** basaltctl's own updates, from its GitHub releases. */
+function AppUpdateSection(): React.JSX.Element {
+  const check = useApp((s) => s.appUpdate)
+  const task = useApp((s) => s.tasks['app-update'])
+  const server = useApp((s) => s.server)
+  const [checking, setChecking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [showNotes, setShowNotes] = useState(false)
+
+  const refresh = async (): Promise<void> => {
+    setChecking(true)
+    try {
+      setAppUpdate(await window.api.checkAppUpdate())
+    } finally {
+      setChecking(false)
+    }
+  }
+  useEffect(() => {
+    void refresh()
+  }, [])
+
+  const busy = !!task && !task.done
+  const latest = check?.latest ?? null
+  const running = server?.status === 'ready' || server?.status === 'starting'
+
+  return (
+    <Section label="basaltctl" aside={<Button kind="ghost" onClick={refresh} disabled={checking || busy}>{checking ? 'Checking…' : 'Check again'}</Button>}>
+      <div className="kv-grid">
+        <span className="muted">This version</span><span className="mono">v{check?.current ?? '…'}</span>
+        <span className="muted">Latest</span>
+        <span className="mono">{latest ? `v${latest.version} · ${new Date(latest.publishedAt).toLocaleDateString()}` : check?.error ? '–' : 'checking…'}</span>
+      </div>
+      {check?.error ? <div className="note warn">{check.error}</div> : null}
+      {error ? <div className="banner err">{error}</div> : null}
+      {check && latest && !check.newer ? <div className="note ok">basaltctl is up to date.</div> : null}
+      {check?.newer && latest ? (
+        <>
+          {!check.canUpdate ? (
+            <div className="note warn">This copy is not the portable exe, so it cannot replace itself. Get the new version from GitHub.</div>
+          ) : null}
+          {task ? <Progress task={task} /> : null}
+          <div className="row" style={{ marginTop: 12 }}>
+            {check.canUpdate && !check.downloaded ? (
+              <Button disabled={busy} onClick={async () => {
+                setError(null)
+                clearTask('app-update')
+                try {
+                  setAppUpdate(await window.api.downloadAppUpdate())
+                } catch (e) {
+                  setError(errorText(e))
+                }
+              }}>Download v{latest.version}{latest.assetSize ? ` (${Math.round(latest.assetSize / 1048576)} MB)` : ''}</Button>
+            ) : null}
+            {check.canUpdate && check.downloaded ? (
+              <Button onClick={() => window.api.restartToUpdate()}>Restart to update</Button>
+            ) : null}
+            <Button kind="ghost" onClick={() => window.api.openExternal(latest.url)}>GitHub</Button>
+            {latest.notes ? <Button kind="ghost" onClick={() => setShowNotes(!showNotes)}>{showNotes ? 'Hide notes' : 'What\'s new'}</Button> : null}
+          </div>
+          {check.downloaded && running ? <div className="note">Basalt is running: it stops for the restart and starts again with the same profile.</div> : null}
+          {showNotes ? <pre className="notes">{latest.notes}</pre> : null}
+        </>
+      ) : null}
+    </Section>
+  )
+}
 
 function compare(a: string, b: string): number {
   const pa = a.split('.').map(Number)
@@ -48,6 +115,7 @@ export function UpdatesPage({ onInstalled }: { onInstalled: () => void }): React
 
   return (
     <>
+      <AppUpdateSection />
       <Section label="Basalt" aside={<Button kind="ghost" onClick={refresh} disabled={busy}>Check again</Button>}>
         <div className="kv-grid">
           <span className="muted">Installed</span><span className="mono">{installed ? `v${installed}` : 'unknown'}</span>

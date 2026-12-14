@@ -28,6 +28,7 @@ interface Props {
 
 export function TitleBar({ page, onPage, install, configured, onTour, onSetup }: Props): React.JSX.Element {
   const server = useApp((s) => s.server)
+  const appUpdate = useApp((s) => s.appUpdate)
   const [help, setHelp] = useState(false)
 
   useEffect(() => {
@@ -61,8 +62,9 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup }:
       ) : null}
       <nav className="nav">
         {PAGES.map((p) => (
-          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)}>
+          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'updates' && appUpdate?.newer ? `basaltctl ${appUpdate.latest?.version} is available` : undefined}>
             {p.label}
+            {p.id === 'updates' && appUpdate?.newer ? <span className="nav-badge" aria-label="update available" /> : null}
           </button>
         ))}
       </nav>

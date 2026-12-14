@@ -92,14 +92,16 @@ export const SettingsSchema = z.looseObject({
       /** The setup guide was finished or skipped; it opens by itself only before that. */
       setupDone: z.boolean().default(false),
       /** The tour was shown once. */
-      tourDone: z.boolean().default(false)
+      tourDone: z.boolean().default(false),
+      /** Look for a newer basaltctl on GitHub shortly after starting. */
+      checkAppUpdates: z.boolean().default(true)
     })
-    .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false }),
+    .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false, checkAppUpdates: true }),
   /** Make room: step aside for other GPU programs while they run. */
   makeRoom: z
     .looseObject({
       enabled: z.boolean().default(false),
-      /** Executable names, e.g. "Wow.exe", "UnrealEditor.exe". */
+      /** Executable names the user picked, e.g. "Game.exe". Empty until the user adds some. */
       processes: z.array(z.string()).default([]),
       /** stop: stop Basalt; profile: restart with profileId (a lighter profile). */
       action: z.enum(['stop', 'profile']).default('stop'),

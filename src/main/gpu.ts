@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import type { GpuProcess, GpuSample } from '@shared/ipc'
+import type { GpuProcess, GpuSample, RunningProgram } from '@shared/ipc'
 import { lineSplitter, run } from './util/exec'
 
 const QUERY = 'index,name,power.draw,memory.used,memory.total,utilization.gpu,temperature.gpu'
@@ -84,6 +84,47 @@ export async function gpuProcesses(totalMib: number | null): Promise<GpuProcess[
     "ForEach-Object { if ($_.InstanceName -match '^pid_(\\d+)_') { $p = [int]$Matches[1]; $n = (Get-Process -Id $p).ProcessName; '{0}|{1}|{2}' -f $p, $n, [int64]$_.CookedValue } }"
   const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeoutMs: 20_000 })
   return parseGpuProcesses(r.stdout, totalMib)
+}
+
+/** Not offered for GPU handoff: Basalt and this app, and Windows' own background programs. */
+const NOT_PICKABLE = new Set([
+  'basaltctl', 'electron', 'basalt', 'basalt-vision', 'python', 'pythonw', 'powershell', 'pwsh', 'conhost', 'cmd',
+  'explorer', 'dwm', 'csrss', 'winlogon', 'applicationframehost', 'textinputhost', 'systemsettings', 'shellexperiencehost',
+  'startmenuexperiencehost', 'searchhost', 'searchapp', 'lockapp', 'widgets', 'nvidia overlay', 'nvcontainer', 'nvidia app',
+  'sihost', 'ctfmon', 'taskmgr', 'runtimebroker', 'gamebar', 'gamebarftserver', 'xboxgamebarwidgets'
+])
+
+/**
+ * Programs the user may want Basalt to make room for: those with a window, and anything holding
+ * 100 MB or more of VRAM. One row per executable, with its window title and VRAM, most VRAM first.
+ */
+export async function runningPrograms(totalMib: number | null): Promise<RunningProgram[]> {
+  const script =
+    "$ErrorActionPreference='SilentlyContinue'; $gpu = @{};" +
+    "(Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage').CounterSamples | ForEach-Object { if ($_.InstanceName -match '^pid_(\\d+)_') { $gpu[[int]$Matches[1]] += $_.CookedValue } };" +
+    "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -or $gpu[$_.Id] -gt 100MB } | " +
+    "ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessName, $_.Id, [int64]$gpu[$_.Id], ($_.MainWindowTitle -replace '\\|', '/') }"
+  const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeoutMs: 20_000 })
+  return parseRunningPrograms(r.stdout, totalMib)
+}
+
+export function parseRunningPrograms(text: string, totalMib: number | null): RunningProgram[] {
+  const byExe = new Map<string, RunningProgram>()
+  for (const line of text.split(/\r?\n/)) {
+    const [name = '', , bytesText = '0', ...titleParts] = line.trim().split('|')
+    if (!name || NOT_PICKABLE.has(name.toLowerCase())) continue
+    const mib = Number(bytesText) / 1048576
+    const vram = Number.isFinite(mib) && (totalMib === null || mib <= totalMib) ? mib : 0
+    const title = titleParts.join('|').trim()
+    const exe = `${name}.exe`
+    const cur = byExe.get(exe.toLowerCase()) ?? { exe, title: '', vramMib: 0 }
+    cur.vramMib += vram
+    if (!cur.title && title) cur.title = title
+    byExe.set(exe.toLowerCase(), cur)
+  }
+  return [...byExe.values()]
+    .map((p) => ({ ...p, vramMib: Math.round(p.vramMib) }))
+    .sort((a, b) => b.vramMib - a.vramMib || a.exe.localeCompare(b.exe))
 }
 
 export function parseGpuProcesses(text: string, totalMib: number | null): GpuProcess[] {
