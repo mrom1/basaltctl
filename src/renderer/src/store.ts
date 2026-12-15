@@ -23,7 +23,7 @@ export interface AppState {
   diag: DiagStatus | null
 }
 
-let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false }, overlay: false, appUpdate: null, diag: null }
+let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false, done: null, note: null },overlay: false, appUpdate: null, diag: null }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<AppState>): void {

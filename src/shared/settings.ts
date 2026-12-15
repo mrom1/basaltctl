@@ -65,6 +65,19 @@ export const BenchResultSchema = z.object({
 export type BenchResult = z.infer<typeof BenchResultSchema>
 
 /** A model download from Hugging Face, as the user started it. */
+export const MeasuredSchema = z.object({
+  /** VRAM Basalt took on the card, MiB. */
+  vramMib: z.number(),
+  /** RAM of Basalt's processes (working set), MiB. */
+  ramMib: z.number(),
+  /** The card's and the PC's totals then, MiB, to show the figures against. */
+  vramTotalMib: z.number(),
+  ramTotalMib: z.number(),
+  /** Epoch ms. */
+  at: z.number()
+})
+export type Measured = z.infer<typeof MeasuredSchema>
+
 export const PendingDownloadSchema = z.object({
   repo: z.string(),
   /** The commit it is pinned to. */
@@ -111,17 +124,26 @@ export const SettingsSchema = z.looseObject({
       previewUpdates: z.boolean().default(false)
     })
     .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false, checkAppUpdates: true, previewUpdates: false }),
-  /** Make room: step aside for other GPU programs while they run. */
+  /** GPU handoff (internally "make room"): step aside while other programs need the GPU. */
   makeRoom: z
     .looseObject({
       enabled: z.boolean().default(false),
-      /** Executable names the user picked, e.g. "Game.exe". Empty until the user adds some. */
+      /** list: the programs in `processes`; vram: any program holding at least `vramMib` of VRAM. */
+      trigger: z.enum(['list', 'vram']).default('list'),
+      /** Executable names the user picked, e.g. "Editor.exe". Empty until the user adds some. */
       processes: z.array(z.string()).default([]),
-      /** stop: stop Basalt; profile: restart with profileId (a lighter profile). */
-      action: z.enum(['stop', 'profile']).default('stop'),
+      vramMib: z.number().int().min(256).default(2048),
+      /**
+       * auto: adjust the running profile to what is short (more VRAM left free, lighter settings for RAM), and
+       * pause when that is not enough; pause: unload the model, the server stays up; stop: stop Basalt;
+       * profile: switch to `profileId`.
+       */
+      action: z.enum(['auto', 'pause', 'stop', 'profile']).default('auto'),
       profileId: z.string().nullable().default(null)
     })
-    .default({ enabled: false, processes: [], action: 'stop', profileId: null }),
+    .default({ enabled: false, trigger: 'list', processes: [], vramMib: 2048, action: 'auto', profileId: null }),
+  /** What each profile used at its last full start, measured by basaltctl (profile id to figures). */
+  measured: z.record(z.string(), MeasuredSchema).default({}),
   /** API key for profiles with network access; generated on first use. */
   lanKey: z.string().nullable().default(null),
   models: z

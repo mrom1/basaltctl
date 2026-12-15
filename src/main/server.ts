@@ -17,7 +17,12 @@ const WATCHDOG_MAX_RESTARTS = 3
 
 const IDLE: ServerState = {
   status: 'stopped', profileId: null, profileName: null, port: null, apiKey: null, pid: null,
-  startedAt: null, readyAt: null, loadPercent: null, exitCode: null, error: null, reason: null, conflict: null
+  startedAt: null, readyAt: null, loadPercent: null, exitCode: null, error: null, reason: null, conflict: null, paused: null, adjusted: null
+}
+
+export interface StartOptions {
+  /** Settings to use in place of the profile's for this start (GPU handoff), and what they change, in words. */
+  adjust?: { changes: Partial<Profile>; summary: string }
 }
 
 export interface ServerDeps {
@@ -25,6 +30,11 @@ export interface ServerDeps {
   onState(state: ServerState): void
   onLog(lines: LogLine[]): void
   notify(title: string, body: string): void
+  /**
+   * Basalt's `min-free-vram-mib` for this start (MiB), or null: a model that was unloaded for another program
+   * loads again only when this much VRAM is free, instead of pushing into memory that program holds.
+   */
+  guardMib?(profile: Profile): number | null
 }
 
 /** Runs one Basalt server at a time: `bin\basalt.exe serve --config <profile config>`. */
@@ -74,28 +84,89 @@ export class ServerManager {
   private ops: Promise<unknown> = Promise.resolve()
 
   /** Starts a profile; a running server is stopped first. Problems end up in state.error. */
-  start(profileId: string, reason: string | null = null): Promise<ServerState> {
-    return this.serial(() => this.startNow(profileId, reason))
+  start(profileId: string, reason: string | null = null, opts: StartOptions = {}): Promise<ServerState> {
+    return this.serial(() => this.startNow(profileId, reason, opts))
   }
 
   stop(reason: string | null = null): Promise<ServerState> {
     return this.serial(() => this.stopNow(reason))
   }
 
-  private async startNow(profileId: string, reason: string | null): Promise<ServerState> {
+  /**
+   * Unloads the model and keeps the server up (GPU handoff): VRAM and most of Basalt's RAM are free within
+   * seconds. Waits for running requests (Basalt answers 409 meanwhile), up to two minutes. True when unloaded.
+   */
+  pause(reason: string): Promise<boolean> {
+    return this.serial(async () => {
+      if (this.state.status !== 'ready') return false
+      if (this.state.paused) return true
+      for (let i = 0; i < 60; i++) {
+        const r = await this.control('/unload')
+        if (r === 200) {
+          this.appLine(`Paused: ${reason}`)
+          this.setState({ ...this.state, paused: reason })
+          return true
+        }
+        if (r !== 409) break
+        await new Promise((res) => setTimeout(res, 2000))
+      }
+      this.appLine(`Could not pause (${reason})`)
+      return false
+    })
+  }
+
+  /**
+   * Loads the model again after a pause. 'busy': not enough VRAM free yet (Basalt's guard refused); 'failed':
+   * another problem. Takes about as long as a start.
+   */
+  resume(reason: string): Promise<'loaded' | 'busy' | 'failed'> {
+    return this.serial(async () => {
+      if (!this.state.paused) return 'loaded'
+      if (this.state.status !== 'ready') return 'failed'
+      this.appLine(`Loading the model again: ${reason}`)
+      const r = await this.control('/load', 300_000)
+      if (r === 200) {
+        this.setState({ ...this.state, paused: null })
+        this.appLine('Ready')
+        return 'loaded'
+      }
+      this.appLine(r === 503 ? 'Not loaded yet: the GPU is still in use by another program' : `Could not load the model (${r ?? 'no answer'})`)
+      return r === 503 ? 'busy' : 'failed'
+    })
+  }
+
+  /** A POST to one of Basalt's control routes; the HTTP status, or null when it did not answer. */
+  private async control(path: string, timeoutMs = 30_000): Promise<number | null> {
+    const { port, apiKey } = this.state
+    if (port === null) return null
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method: 'POST', body: '{}', signal: AbortSignal.timeout(timeoutMs),
+        headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) }
+      })
+      await res.text().catch(() => '')
+      return res.status
+    } catch {
+      return null
+    }
+  }
+
+  private async startNow(profileId: string, reason: string | null, opts: StartOptions = {}): Promise<ServerState> {
     if (this.isRunning()) await this.stopNow(reason ?? 'switching profile')
     this.stopExternalPoll()
 
     const settings = this.deps.getSettings()
-    const profile = settings.profiles.find((p) => p.id === profileId)
+    const saved = settings.profiles.find((p) => p.id === profileId)
+    const profile = saved && opts.adjust ? { ...saved, ...opts.adjust.changes } : saved
 
     // Every attempt is a run with its own console from here on, so a start that fails before Basalt
     // runs (port taken, file missing) says why in the console and under previous runs too.
     this.lines = []
     this.run = { id: randomUUID(), profileName: profile?.name ?? 'unknown profile', startedAt: Date.now(), endedAt: null, exitCode: null, error: null, lines: [] }
     this.runs = [this.run, ...this.runs].slice(0, MAX_RUNS)
-    this.setState({ ...IDLE, status: 'starting', profileId, profileName: profile?.name ?? null, port: profile?.port ?? null, startedAt: Date.now(), reason })
-    if (profile) this.appLine(`Checking before starting "${profile.name}" on port ${profile.port}`)
+    const adjusted = opts.adjust?.summary ?? null
+    this.setState({ ...IDLE, status: 'starting', profileId, profileName: profile?.name ?? null, port: profile?.port ?? null, startedAt: Date.now(), reason, adjusted })
+    if (profile) this.appLine(`Checking before starting "${profile.name}" on port ${profile.port}${adjusted ? `, adjusted: ${adjusted}` : ''}`)
 
     const fail = (error: string, conflict: PortConflict | null = null): ServerState => {
       this.appLine(`Could not start: ${error}`)
@@ -138,7 +209,10 @@ export class ServerManager {
       return fail(error, { port: profile.port, ...owner, basalt: !!other, freePort })
     }
 
-    const args = await this.writeConfig(settings.basaltDir, profile, apiKey)
+    // The reload guard, unless the user set one in the profile's extra flags.
+    const guard = 'min-free-vram-mib' in profile.extra ? null : (this.deps.guardMib?.(profile) ?? null)
+    const forConfig = guard ? { ...profile, extra: { ...profile.extra, 'min-free-vram-mib': guard } } : profile
+    const args = await this.writeConfig(settings.basaltDir, forConfig, apiKey)
     this.intentionalStop = false
 
     this.appLine(`Starting "${profile.name}" on port ${profile.port}: basalt.exe ${args.join(' ')}`)
@@ -152,7 +226,7 @@ export class ServerManager {
     this.child = child
     this.setState({
       ...IDLE, status: 'starting', profileId, profileName: profile.name, port: profile.port, apiKey,
-      pid: child.pid ?? null, startedAt: Date.now(), reason
+      pid: child.pid ?? null, startedAt: Date.now(), reason, adjusted
     })
 
     child.stdout?.on('data', lineSplitter((t) => this.pushLine(t, 'out')))

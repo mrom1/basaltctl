@@ -149,6 +149,10 @@ export interface ServerState {
   reason: string | null
   /** The start failed because the profile's port is taken: by what, so the page can offer a way out. */
   conflict: PortConflict | null
+  /** The model is unloaded while the server keeps answering: why, e.g. "Editor.exe needs the GPU". */
+  paused: string | null
+  /** Started with settings adjusted for another program (GPU handoff): what changed. Null: as the profile says. */
+  adjusted: string | null
 }
 
 export interface PortConflict {
@@ -372,10 +376,17 @@ export interface SystemInfo {
 }
 
 export interface MakeRoomState {
-  /** The listed program that is running, if any. */
+  /** The program that needs the GPU now, if any. */
   detected: string | null
-  /** The server was stopped or switched for it and comes back when it closes. */
+  /** GPU handoff is handling it (watching, or changed Basalt and undoes that when it closes). */
   active: boolean
+  /**
+   * What was done: watching (there was room, nothing changed), adjusted (started again with what was short
+   * given back), paused (model unloaded), stopped, switched (to the other profile).
+   */
+  done: 'watching' | 'adjusted' | 'paused' | 'stopped' | 'switched' | null
+  /** In words, for the page: what changed or why. */
+  note: string | null
 }
 
 // ---- Hugging Face downloads ---------------------------------------------------------------

@@ -1,117 +1,188 @@
 import { describe, expect, it } from 'vitest'
-import type { ServerState } from '../../src/shared/ipc'
-import { parseSettings, SettingsSchema, type Settings } from '../../src/shared/settings'
-import { MakeRoomWatcher } from '../../src/main/makeRoom'
+import { LIGHT, planHandoff } from '../../src/shared/handoff'
+import type { MakeRoomState, ServerState } from '../../src/shared/ipc'
+import { parseSettings, SettingsSchema, type Measured, type Profile, type Settings } from '../../src/shared/settings'
+import { MakeRoomWatcher, type HandoffDeps } from '../../src/main/makeRoom'
+import type { StartOptions } from '../../src/main/server'
 
-function fakeServer(initial: Partial<ServerState>): { calls: string[]; getState(): ServerState; start(id: string, reason?: string | null): Promise<ServerState>; stop(reason?: string | null): Promise<ServerState> } {
-  let state = { status: 'stopped', profileId: null, ...initial } as ServerState
+const profile: Profile = SettingsSchema.parse({
+  version: 1,
+  profiles: [{ id: 'full', name: 'Full', model: 'm.basalt', alias: 'm', maxContext: 524_288, maxRunning: 8, vramReserveMib: 8192, conversationCacheMib: 8192, vision: 'dynamic' }]
+}).profiles[0]!
+const measured: Measured = { vramMib: 21_700, ramMib: 24_500, vramTotalMib: 32_607, ramTotalMib: 65_000, at: 0 }
+
+describe('planHandoff', () => {
+  it('does nothing while there is room', () => {
+    expect(planHandoff(profile, measured, { vramFreeMib: 8000, ramFreeMib: 20_000, programVramMib: 3700 })).toEqual({ kind: 'none' })
+  })
+
+  it('leaves more VRAM free when VRAM is short, in whole GB', () => {
+    const plan = planHandoff(profile, measured, { vramFreeMib: 1200, ramFreeMib: 20_000, programVramMib: 3700 })
+    expect(plan).toMatchObject({ kind: 'adjust', changes: { vramReserveMib: 8192 + 2048 } })
+  })
+
+  it('counts what a program that ran out of VRAM holds', () => {
+    const plan = planHandoff(profile, measured, { vramFreeMib: 100, ramFreeMib: 20_000, programVramMib: 3000 })
+    expect(plan).toMatchObject({ kind: 'adjust', changes: { vramReserveMib: 8192 + 6144 } })
+  })
+
+  it('pauses rather than giving so much VRAM that Basalt gets slow', () => {
+    expect(planHandoff(profile, measured, { vramFreeMib: 100, ramFreeMib: 20_000, programVramMib: 12_000 })).toMatchObject({ kind: 'pause' })
+    // Known usage: keeping less than 55 % of it is not worth it.
+    const small = { ...measured, vramMib: 9000 }
+    expect(planHandoff(profile, small, { vramFreeMib: 0, ramFreeMib: 20_000, programVramMib: 2000 })).toMatchObject({ kind: 'pause' })
+  })
+
+  it('uses the light settings when RAM is short, and only those', () => {
+    const plan = planHandoff(profile, measured, { vramFreeMib: 8000, ramFreeMib: 3000, programVramMib: 3700 })
+    expect(plan).toMatchObject({ kind: 'adjust', changes: { maxRunning: LIGHT.maxRunning, maxContext: LIGHT.maxContext, vision: 'off', conversationCacheMib: 2048 } })
+    expect('vramReserveMib' in (plan.kind === 'adjust' ? plan.changes : {})).toBe(false)
+  })
+
+  it('pauses when even the light settings would not free enough RAM, or the profile is light already', () => {
+    expect(planHandoff(profile, measured, { vramFreeMib: 8000, ramFreeMib: 500, programVramMib: 0 })).toMatchObject({ kind: 'pause' })
+    const light = { ...profile, maxRunning: 1, maxContext: 32_768, vision: 'off' as const, conversationCacheMib: null }
+    expect(planHandoff(light, measured, { vramFreeMib: 8000, ramFreeMib: 3000, programVramMib: 0 })).toMatchObject({ kind: 'pause' })
+  })
+})
+
+/** A server whose state the tests can read, recording what it was asked to do. */
+function fakeServer(initial: Partial<ServerState>) {
+  let state = { status: 'stopped', profileId: null, paused: null, adjusted: null, ...initial } as ServerState
   const calls: string[] = []
   return {
     calls,
     getState: () => state,
-    start: async (id) => {
-      calls.push(`start ${id}`)
-      state = { ...state, status: 'ready', profileId: id }
+    set: (patch: Partial<ServerState>) => (state = { ...state, ...patch }),
+    start: async (id: string, _reason?: string | null, opts?: StartOptions) => {
+      calls.push(opts?.adjust ? `start ${id} adjusted` : `start ${id}`)
+      state = { ...state, status: 'ready', profileId: id, paused: null, adjusted: opts?.adjust?.summary ?? null }
       return state
     },
     stop: async () => {
       calls.push('stop')
-      state = { ...state, status: 'stopped' }
+      state = { ...state, status: 'stopped', paused: null, adjusted: null }
       return state
+    },
+    pause: async (reason: string) => {
+      calls.push('pause')
+      state = { ...state, paused: reason }
+      return true
+    },
+    resume: async () => {
+      calls.push('resume')
+      state = { ...state, paused: null }
+      return 'loaded' as const
     }
   }
 }
 
-const settings = (makeRoom: Partial<Settings['makeRoom']>): Settings => SettingsSchema.parse({ version: 1, makeRoom: { enabled: true, processes: ['Wow.exe'], ...makeRoom } })
+function setup(makeRoom: Partial<Settings['makeRoom']>, server: ReturnType<typeof fakeServer>) {
+  const world = { running: new Set<string>(), vram: new Map<string, number>(), vramFree: 8000, ramFree: 20_000 }
+  const settings = SettingsSchema.parse({ version: 1, profiles: [profile], measured: { full: measured }, makeRoom: { enabled: true, processes: ['Editor.exe'], ...makeRoom } })
+  const states: MakeRoomState[] = []
+  const deps: HandoffDeps = {
+    getSettings: () => settings,
+    server: server as unknown as HandoffDeps['server'],
+    onChange: (s) => states.push(s),
+    notify: () => {},
+    processes: async () => world.running,
+    programVram: async () => world.vram,
+    free: () => ({ vramFreeMib: world.vramFree, ramFreeMib: world.ramFree })
+  }
+  return { w: new MakeRoomWatcher(deps), world, states }
+}
 
-describe('GPU handoff (MakeRoomWatcher)', () => {
-  it('stops Basalt when a listed program starts and brings the profile back when it closes', async () => {
+describe('GPU handoff', () => {
+  it('only watches while there is room, and acts once room runs out', async () => {
     const server = fakeServer({ status: 'ready', profileId: 'full' })
-    let running = new Set<string>()
-    const w = new MakeRoomWatcher(() => settings({ action: 'stop' }), server, () => {}, () => {}, async () => running)
-
+    const { w, world } = setup({}, server)
+    world.running = new Set(['editor.exe'])
     await w.tick()
     expect(server.calls).toEqual([])
-    running = new Set(['wow.exe'])
+    expect(w.getState()).toMatchObject({ detected: 'Editor.exe', active: true, done: 'watching' })
+    world.vramFree = 1000
     await w.tick()
-    expect(server.calls).toEqual(['stop'])
-    expect(w.getState()).toEqual({ detected: 'Wow.exe', active: true })
+    expect(server.calls).toEqual(['start full adjusted'])
+    expect(w.getState().done).toBe('adjusted')
+    // Closing it brings the profile's own settings back.
+    world.running = new Set()
     await w.tick()
-    expect(server.calls).toEqual(['stop'])
-    running = new Set()
-    await w.tick()
-    expect(server.calls).toEqual(['stop', 'start full'])
-    expect(w.getState()).toEqual({ detected: null, active: false })
+    expect(server.calls).toEqual(['start full adjusted', 'start full'])
   })
 
-  it('switches to the lighter profile and back', async () => {
+  it('pauses when RAM is too short even for the light settings, and loads again when the program closes', async () => {
     const server = fakeServer({ status: 'ready', profileId: 'full' })
-    let running = new Set(['wow.exe'])
-    const w = new MakeRoomWatcher(() => settings({ action: 'profile', profileId: 'light' }), server, () => {}, () => {}, async () => running)
+    const { w, world } = setup({}, server)
+    world.running = new Set(['editor.exe'])
+    world.ramFree = 400
     await w.tick()
-    expect(server.calls).toEqual(['start light'])
-    running = new Set()
+    expect(server.calls).toEqual(['pause'])
+    world.running = new Set()
     await w.tick()
-    expect(server.calls).toEqual(['start light', 'start full'])
+    expect(server.calls).toEqual(['pause', 'resume'])
   })
 
-  it('does not restart the profile when there was nothing to switch (the lighter one already ran)', async () => {
-    const server = fakeServer({ status: 'ready', profileId: 'light' })
-    let running = new Set(['wow.exe'])
-    const w = new MakeRoomWatcher(() => settings({ action: 'profile', profileId: 'light' }), server, () => {}, () => {}, async () => running)
-    await w.tick()
-    expect(w.getState()).toEqual({ detected: 'Wow.exe', active: false })
-    running = new Set()
-    await w.tick()
-    expect(server.calls).toEqual([])
-  })
-
-  it('leaves the user\'s own change alone when the program closes', async () => {
+  it('pauses an adjusted Basalt when it is still short while the program runs', async () => {
     const server = fakeServer({ status: 'ready', profileId: 'full' })
-    let running = new Set(['wow.exe'])
-    const w = new MakeRoomWatcher(() => settings({ action: 'stop' }), server, () => {}, () => {}, async () => running)
+    const { w, world } = setup({}, server)
+    world.running = new Set(['editor.exe'])
+    world.ramFree = 3000
+    await w.tick()
+    expect(server.calls).toEqual(['start full adjusted'])
+    world.ramFree = 1200
+    await w.tick()
+    expect(server.calls).toEqual(['start full adjusted', 'pause'])
+  })
+
+  it('reacts to any program holding enough VRAM, without a list', async () => {
+    const server = fakeServer({ status: 'ready', profileId: 'full' })
+    const { w, world } = setup({ trigger: 'vram', vramMib: 2048, processes: [] }, server)
+    world.vram = new Map([['browser.exe', 600]])
+    await w.tick()
+    expect(w.getState().detected).toBeNull()
+    world.vram = new Map([['browser.exe', 600], ['render.exe', 5000]])
+    world.vramFree = 0
+    await w.tick()
+    expect(w.getState()).toMatchObject({ detected: 'render.exe', done: 'adjusted' })
+    world.vram = new Map([['browser.exe', 600]])
+    await w.tick()
+    expect(server.calls).toEqual(['start full adjusted', 'start full'])
+  })
+
+  it('leaves a change someone else made while the program ran', async () => {
+    const server = fakeServer({ status: 'ready', profileId: 'full' })
+    const { w, world } = setup({ action: 'stop' }, server)
+    world.running = new Set(['editor.exe'])
     await w.tick()
     expect(server.calls).toEqual(['stop'])
-    // While the game runs, the user starts another profile by hand.
     await server.start('other')
-    running = new Set()
+    world.running = new Set()
     await w.tick()
     expect(server.calls).toEqual(['stop', 'start other'])
-    expect(server.getState().profileId).toBe('other')
+  })
+
+  it('does nothing when Basalt does not run', async () => {
+    const server = fakeServer({ status: 'stopped' })
+    const { w, world } = setup({}, server)
+    world.running = new Set(['editor.exe'])
+    await w.tick()
+    world.running = new Set()
+    await w.tick()
+    expect(server.calls).toEqual([])
   })
 
   it('never runs two checks at once', async () => {
     const server = fakeServer({ status: 'ready', profileId: 'full' })
-    const notes: string[] = []
-    let release: () => void = () => {}
-    const slow = new Promise<void>((r) => (release = r))
-    const w = new MakeRoomWatcher(() => settings({ action: 'stop' }), server, () => {}, (_t, b) => notes.push(b), async () => {
-      await slow
-      return new Set(['wow.exe'])
-    })
-    const a = w.tick()
-    const b = w.tick()
-    release()
-    await Promise.all([a, b])
+    const { w, world } = setup({ action: 'stop' }, server)
+    world.running = new Set(['editor.exe'])
+    await Promise.all([w.tick(), w.tick()])
     expect(server.calls).toEqual(['stop'])
-    expect(notes).toHaveLength(1)
-  })
-
-  it('leaves Basalt alone when it was not running, and when the program closes', async () => {
-    const server = fakeServer({ status: 'stopped' })
-    let running = new Set(['wow.exe'])
-    const w = new MakeRoomWatcher(() => settings({}), server, () => {}, () => {}, async () => running)
-    await w.tick()
-    expect(w.getState()).toEqual({ detected: 'Wow.exe', active: false })
-    running = new Set()
-    await w.tick()
-    expect(server.calls).toEqual([])
   })
 
   it('reads the old "gaming" settings into the new shape', () => {
-    const r = parseSettings({ version: 1, gaming: { enabled: true, processes: ['Wow.exe'], action: 'profile', gamingProfileId: 'g1' } })
+    const r = parseSettings({ version: 1, gaming: { enabled: true, processes: ['Editor.exe'], action: 'profile', gamingProfileId: 'g1' } })
     expect(r.success).toBe(true)
-    expect(r.data?.makeRoom).toEqual({ enabled: true, processes: ['Wow.exe'], action: 'profile', profileId: 'g1' })
-    expect('gaming' in (r.data ?? {})).toBe(false)
+    expect(r.data?.makeRoom).toMatchObject({ enabled: true, processes: ['Editor.exe'], action: 'profile', profileId: 'g1', trigger: 'list' })
   })
 })

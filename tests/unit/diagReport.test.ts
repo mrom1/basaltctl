@@ -10,7 +10,7 @@ const settings = parseSettings({
 }).data!
 const server: ServerState = {
   status: 'failed', profileId: 'p', profileName: 'Full speed', port: 8090, apiKey: null, pid: null, startedAt: 0, readyAt: null,
-  loadPercent: null, exitCode: 1, error: 'Out of VRAM', reason: null, conflict: null
+  loadPercent: null, exitCode: 1, error: 'Out of VRAM', reason: null, conflict: null, paused: null, adjusted: null
 }
 const diag: DiagStatus = { on: false, code: null, stats: null, offReason: null, logDir: 'x', sentFile: 'y' }
 const parts = (over: Partial<ReportParts> = {}): ReportParts => ({

@@ -10,8 +10,9 @@ import { Diagnostics, installId } from './diag/diagnostics'
 import { Logger, type Level } from './diag/logger'
 import { EnergyMeter, mergeHours } from './energy'
 import { migrateBasaltFolder, migrateSettingsFile } from './legacy'
-import { MakeRoomWatcher } from './makeRoom'
-import { GpuSampler } from './gpu'
+import { listProcesses, MakeRoomWatcher } from './makeRoom'
+import { GpuSampler, gpuProcesses, vramByProgram } from './gpu'
+import { processTreeRamMib, ramMib } from './util/memory'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
 import { checkAppUpdate, cleanupAfterUpdate, portableExe, updatedFrom } from './selfUpdate'
@@ -139,10 +140,54 @@ if (!app.requestSingleInstanceLock()) {
         samples.map(({ index, name, memUsedMib, memTotalMib, utilPct, powerW, tempC }) => ({ index, name, memUsedMib, memTotalMib, utilPct, powerW, tempC })))
     }
 
+    // What a profile uses: the card's VRAM before Basalt started against it once loaded, and the RAM of
+    // Basalt's processes. Only for starts with the profile's own settings; shown on the Profiles page and
+    // used by GPU handoff to judge how much it can give.
+    const cardOf = (index: number): GpuSample | undefined => gpu.latest.find((g) => g.index === index) ?? gpu.latest[0]
+    let vramBefore: { profileId: string; mib: number } | null = null
+    const measure = (state: ServerState): void => {
+      const profile = store.get().profiles.find((p) => p.id === state.profileId)
+      if (!profile || state.adjusted) return
+      if (state.status === 'starting' && state.pid && !vramBefore) {
+        const card = cardOf(profile.gpu)
+        if (card) vramBefore = { profileId: profile.id, mib: card.memUsedMib }
+      }
+      if (state.status === 'ready' && vramBefore?.profileId === profile.id && state.pid) {
+        const before = vramBefore.mib
+        const pid = state.pid
+        vramBefore = null
+        // Basalt settles a few seconds after it reports ready.
+        setTimeout(() => {
+          void (async () => {
+            const now = server.getState()
+            const card = cardOf(profile.gpu)
+            if (now.pid !== pid || now.status !== 'ready' || now.paused || !card) return
+            const ramMibNow = await processTreeRamMib(pid)
+            if (ramMibNow === null) return
+            const figures = { vramMib: Math.max(0, card.memUsedMib - before), ramMib: ramMibNow, vramTotalMib: card.memTotalMib, ramTotalMib: ramMib().totalMib, at: Date.now() }
+            log.info('profile.measured', profile.name, figures)
+            await store.mutate((s) => ({ ...s, measured: { ...s.measured, [profile.id]: figures } }))
+          })()
+        }, 8000)
+      }
+      if (state.status !== 'starting') vramBefore = state.status === 'ready' ? vramBefore : null
+    }
+
     const server = new ServerManager({
       getSettings: () => store.get(),
+      // With GPU handoff on, a model unloaded for another program reloads only with half the VRAM it usually
+      // takes free, and never asks for more than is free at its start (Basalt applies it to the first load too).
+      guardMib: (profile) => {
+        const s = store.get()
+        const m = s.measured[profile.id]
+        const card = cardOf(profile.gpu)
+        if (!s.makeRoom.enabled || !m || !card) return null
+        const guard = Math.min(Math.round(m.vramMib * 0.5), card.memTotalMib - card.memUsedMib - 1024)
+        return guard >= 1024 ? guard : null
+      },
       onState: (state) => {
         logState(state)
+        measure(state)
         broadcast(Channels.serverState, state)
         const ready = state.status === 'ready' || state.status === 'external'
         view?.setTarget(ready ? state.port : null, state.apiKey)
@@ -174,7 +219,24 @@ if (!app.requestSingleInstanceLock()) {
       meter.onGpuSamples(samples)
     })
 
-    const makeRoom = new MakeRoomWatcher(() => store.get(), server, (m) => broadcast(EventChannels.makeRoomChanged, m), notify)
+    const makeRoom = new MakeRoomWatcher({
+      getSettings: () => store.get(),
+      server,
+      onChange: (m) => broadcast(EventChannels.makeRoomChanged, m),
+      notify,
+      processes: listProcesses,
+      programVram: async () => {
+        const total = gpu.latest[0]?.memTotalMib ?? null
+        const procs = await gpuProcesses(total)
+        return procs.length ? vramByProgram(procs) : null
+      },
+      free: () => {
+        const s = server.getState()
+        const profile = store.get().profiles.find((p) => p.id === s.profileId)
+        const card = cardOf(profile?.gpu ?? 0)
+        return { vramFreeMib: card ? card.memTotalMib - card.memUsedMib : null, ramFreeMib: ramMib().freeMib }
+      }
+    })
 
     const ipc = registerIpc({
       store, server, gpu, meter, makeRoom, view: () => view, portable: location.portable, warnings,

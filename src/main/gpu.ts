@@ -87,7 +87,7 @@ export async function gpuProcesses(totalMib: number | null): Promise<GpuProcess[
 }
 
 /** Not offered for GPU handoff: Basalt and this app, and Windows' own background programs. */
-const NOT_PICKABLE = new Set([
+export const NOT_PICKABLE = new Set([
   'basaltctl', 'electron', 'basalt', 'basalt-vision', 'python', 'pythonw', 'powershell', 'pwsh', 'conhost', 'cmd',
   'explorer', 'dwm', 'csrss', 'winlogon', 'applicationframehost', 'textinputhost', 'systemsettings', 'shellexperiencehost',
   'startmenuexperiencehost', 'searchhost', 'searchapp', 'lockapp', 'widgets', 'nvidia overlay', 'nvcontainer', 'nvidia app',
@@ -125,6 +125,17 @@ export function parseRunningPrograms(text: string, totalMib: number | null): Run
   return [...byExe.values()]
     .map((p) => ({ ...p, vramMib: Math.round(p.vramMib) }))
     .sort((a, b) => b.vramMib - a.vramMib || a.exe.localeCompare(b.exe))
+}
+
+/** VRAM per program (executable name lowercased, with ".exe") from the per-process readings, without Basalt, this app and Windows' own. */
+export function vramByProgram(procs: GpuProcess[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const p of procs) {
+    const name = p.name.toLowerCase().replace(/\.exe$/, '')
+    if (NOT_PICKABLE.has(name)) continue
+    out.set(`${name}.exe`, (out.get(`${name}.exe`) ?? 0) + p.dedicatedMib)
+  }
+  return out
 }
 
 export function parseGpuProcesses(text: string, totalMib: number | null): GpuProcess[] {
