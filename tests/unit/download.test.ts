@@ -102,4 +102,34 @@ describe('parallelDownload', () => {
     expect(ranges.some(([a]) => a === have)).toBe(true)
     await rm(dir, { recursive: true, force: true })
   }, 20_000)
+
+  it('starts over cleanly when the .part file was deleted but its record is left', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'bd-dl-'))
+    const dest = join(dir, 'x.basalt')
+    const abort = new AbortController()
+    slowMs = 5
+    const first = parallelDownload(url, dest, blob.length, { fetchFn, chunkBytes: 100_000, connections: 1, signal: abort.signal, onProgress: (p) => { if (p.done >= 200_000) abort.abort() } })
+    await expect(first).rejects.toBeInstanceOf(DownloadCancelled)
+    slowMs = 0
+    expect(await partialBytes(dest, url, blob.length)).toBeGreaterThan(0)
+    await rm(partPath(dest))
+    await parallelDownload(url, dest, blob.length, { fetchFn, chunkBytes: 100_000, connections: 2 })
+    expect((await readFile(partPath(dest))).equals(blob)).toBe(true)
+    await rm(dir, { recursive: true, force: true })
+  }, 20_000)
+
+  it('a pause ends a retry wait at once', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'bd-dl-'))
+    const dest = join(dir, 'x.basalt')
+    const abort = new AbortController()
+    // Four failures in a row: the waits before retries grow to 1, 2, 4 and 8 seconds.
+    failNext = 4
+    const t0 = Date.now()
+    const run = parallelDownload(url, dest, blob.length, { fetchFn, chunkBytes: 1_000_003, connections: 1, signal: abort.signal })
+    setTimeout(() => abort.abort(), 1500)
+    await expect(run).rejects.toBeInstanceOf(DownloadCancelled)
+    expect(Date.now() - t0).toBeLessThan(2500)
+    failNext = 0
+    await rm(dir, { recursive: true, force: true })
+  }, 20_000)
 })

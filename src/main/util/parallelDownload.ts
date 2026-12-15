@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Fetch } from '../hf'
 
@@ -66,7 +66,9 @@ export async function parallelDownload(
   await mkdir(dirname(dest), { recursive: true })
 
   let state = await readState(dest)
-  if (!state || state.url !== url || state.size !== size || state.chunk !== chunk) {
+  // A record without its .part file (deleted by hand) cannot be resumed: start over.
+  const partThere = await stat(partPath(dest)).then((s) => s.size === size, () => false)
+  if (!state || state.url !== url || state.size !== size || state.chunk !== chunk || !partThere) {
     state = { url, size, chunk, done: [] }
     const fresh = await open(partPath(dest), 'w')
     await fresh.truncate(size)
@@ -96,10 +98,17 @@ export async function parallelDownload(
 
   let saveTimer: NodeJS.Timeout | null = null
   // Progress is recorded only after the bytes were written, so the record never claims more than
-  // the file holds.
-  const saveState = async (): Promise<void> => {
-    const record: PartState = { url, size, chunk, done: [...done], progress: Object.fromEntries([...progress].filter(([, n]) => n > 0)) }
-    await writeFile(statePath(dest), JSON.stringify(record), 'utf8')
+  // the file holds. Saves run one after another and replace the record whole (write, then rename):
+  // two writes at once could leave broken JSON, and a lost record restarts the download from zero.
+  let saving: Promise<void> = Promise.resolve()
+  const saveState = (): Promise<void> => {
+    saving = saving.then(async () => {
+      const record: PartState = { url, size, chunk, done: [...done], progress: Object.fromEntries([...progress].filter(([, n]) => n > 0)) }
+      const tmp = `${statePath(dest)}.tmp`
+      await writeFile(tmp, JSON.stringify(record), 'utf8')
+      await rename(tmp, statePath(dest))
+    }).catch(() => {})
+    return saving
   }
   const scheduleSave = (): void => {
     saveTimer ??= setTimeout(() => {
@@ -141,7 +150,17 @@ export async function parallelDownload(
         // What was written stays and is recorded; a retry or a resume continues after it.
         if (stop.signal.aborted) throw new DownloadCancelled()
         if (attempt + 1 >= RETRIES) throw new Error(`Download failed: ${(error as Error).message}. Start it again to resume.`)
-        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt))
+        // Waits before the next try, but a pause ends the wait at once.
+        await new Promise<void>((r) => {
+          const t = setTimeout(done, 1000 * 2 ** attempt)
+          function done(): void {
+            clearTimeout(t)
+            stop.signal.removeEventListener('abort', done)
+            r()
+          }
+          stop.signal.addEventListener('abort', done)
+        })
+        if (stop.signal.aborted) throw new DownloadCancelled()
       }
     }
   }
@@ -173,4 +192,5 @@ export async function parallelDownload(
 export async function discardPartial(dest: string): Promise<void> {
   await rm(partPath(dest), { force: true })
   await rm(statePath(dest), { force: true })
+  await rm(`${statePath(dest)}.tmp`, { force: true })
 }

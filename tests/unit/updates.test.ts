@@ -101,4 +101,25 @@ describe('swapInstall and rollback', () => {
     expect(await readFile(join(basalt, '.venv', 'keep'), 'utf8')).toBe('venv')
     expect(await readFile(join(basalt, 'basaltctl', 'p.json'), 'utf8')).toBe('{}')
   })
+
+  it('never carries off models, the portable Python or the user\'s configs, even if a release ships those names', async () => {
+    await mkdir(join(basalt, 'python'))
+    await writeFile(join(basalt, 'python', 'python.exe'), 'py')
+    await writeFile(join(basalt, 'basalt_config.json'), '{"mine":1}')
+    await writeFile(join(basalt, 'basalt_config.totals.json'), '{"written":5}')
+    const src = join(dir, 'src')
+    await tree(src, '0.7.3', ['models', 'Python'])
+    await writeFile(join(src, 'basalt_config.json'), '{"example":1}')
+    await swapInstall(basalt, src, await readdir(src), ['bin', 'serve', 'docs', 'assets', 'requirements.txt'], '0.7.2')
+    // A second update deletes the previous-install folder: nothing of the user's may be in it.
+    const src2 = join(dir, 'src2')
+    await tree(src2, '0.7.4', ['models'])
+    await swapInstall(basalt, src2, await readdir(src2), ['bin', 'serve', 'docs', 'requirements.txt'], '0.7.3')
+
+    expect(await versionOf('bin')).toBe('0.7.4')
+    expect(await readFile(join(basalt, 'models', 'm.basalt'), 'utf8')).toBe('weights')
+    expect(await readFile(join(basalt, 'python', 'python.exe'), 'utf8')).toBe('py')
+    expect(await readFile(join(basalt, 'basalt_config.json'), 'utf8')).toBe('{"mine":1}')
+    expect(await readFile(join(basalt, 'basalt_config.totals.json'), 'utf8')).toBe('{"written":5}')
+  })
 })

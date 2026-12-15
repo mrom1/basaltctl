@@ -11,8 +11,14 @@ const WORK = '.basaltctl-update'
 const PREVIOUS = '.basaltctl-previous'
 const MANIFEST = 'basaltctl-previous.json'
 
-/** Never moved by an update or a rollback, whatever a release contains. */
-const PROTECTED = new Set(['.venv', 'basaltctl', WORK, PREVIOUS, '.git', ...LEGACY_BASALT_ITEMS])
+/**
+ * Never moved by an update or a rollback, whatever a release contains. Besides basaltctl's own folders: the
+ * user's data, which a release ever shipping a folder of the same name would otherwise carry off into the
+ * previous-install folder, and the update after that would delete: models (where downloads go by default),
+ * the portable Python, and the user's own Basalt configs with their token totals.
+ */
+const PROTECTED = new Set(['.venv', 'basaltctl', WORK, PREVIOUS, '.git', 'models', 'python', ...LEGACY_BASALT_ITEMS].map((n) => n.toLowerCase()))
+export const isProtected = (name: string): boolean => PROTECTED.has(name.toLowerCase()) || /^basalt_config.*\.json$/i.test(name)
 
 interface GhRelease {
   tag_name: string
@@ -117,7 +123,7 @@ export async function swapInstall(
   outgoing: string[],
   outgoingVersion: string
 ): Promise<void> {
-  const names = (list: string[]): string[] => list.filter((n) => !PROTECTED.has(n) && n !== MANIFEST)
+  const names = (list: string[]): string[] => list.filter((n) => !isProtected(n) && n !== MANIFEST)
   const inNames = names(incoming)
   const outNames = [...new Set(names([...outgoing, ...inNames]))]
   const nextPrev = join(basaltDir, `${PREVIOUS}.next`)
