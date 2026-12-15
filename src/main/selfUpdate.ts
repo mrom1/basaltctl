@@ -12,8 +12,12 @@ import { run } from './util/exec'
 // locked while the app runs (checked: neither overwrite nor rename works), so a small helper swaps it
 // after the app has quit, then starts the new one with the same arguments.
 
-/** The releases API; BASALTCTL_UPDATE_API points tests at a local stand-in. */
-const apiBase = (): string => process.env['BASALTCTL_UPDATE_API'] ?? 'https://api.github.com'
+/**
+ * The releases API; BASALTCTL_UPDATE_API or --update-api=<url> points tests at a local stand-in. The switch
+ * survives a restart by the rename helper, which starts the exe without this app's environment.
+ */
+const apiBase = (): string =>
+  process.argv.find((a) => a.startsWith('--update-api='))?.slice('--update-api='.length) ?? process.env['BASALTCTL_UPDATE_API'] ?? 'https://api.github.com'
 
 interface GhRelease {
   tag_name: string

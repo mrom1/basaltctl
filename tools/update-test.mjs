@@ -129,10 +129,12 @@ function endInstances(marker) {
 
 // ---- The scenarios
 const latest = releases.at(-1)
+// What an update by 0.1.0 or 0.2.0 left: a newer exe still carrying the oldest release's name. Those updates
+// installed at most 0.3.0; from 0.3.1 on an exe renames itself when it starts (covered by the cases above).
+const stale = releases.filter((r) => older(r.version, '0.3.1')).at(-1)
 const scenarios = [
   ...releases.map((r) => ({ name: `${r.version}, named as downloaded`, release: r, file: r.asset.name, expect: `basaltctl-${version}-portable.exe` })),
-  // What an update by 0.1.0 or 0.2.0 left: a newer exe still carrying the oldest release's name.
-  { name: `${latest.version} under ${releases[0].asset.name}`, release: latest, file: releases[0].asset.name, expect: `basaltctl-${version}-portable.exe` },
+  ...(stale && stale !== releases[0] ? [{ name: `${stale.version} under ${releases[0].asset.name}`, release: stale, file: releases[0].asset.name, expect: `basaltctl-${version}-portable.exe` }] : []),
   // A name the user chose stays.
   { name: `${latest.version} renamed by the user`, release: latest, file: 'basaltctl.exe', expect: 'basaltctl.exe' }
 ]
@@ -148,7 +150,8 @@ for (const s of scenarios) {
   copyFileSync(await published(s.release), join(app, s.file))
   console.log(`\n== ${s.name}`)
   try {
-    const args = [`--user-data=${userData}`, `--settings=${join(dir, 'settings.json')}`, '--offscreen', `--remote-debugging-port=${port}`]
+    // Older versions read only the environment variable; newer ones also the switch, which outlives a restart.
+    const args = [`--user-data=${userData}`, `--settings=${join(dir, 'settings.json')}`, '--offscreen', `--remote-debugging-port=${port}`, `--update-api=${api}`]
     spawn(join(app, s.file), args, { env: { ...process.env, BASALTCTL_UPDATE_API: api }, detached: true, stdio: 'ignore' }).unref()
     const before = await until('the old version answering', () => evaluate(port, 'api.checkAppUpdate()'), 90_000)
     console.log(`running ${before.current}; offered ${before.latest?.version ?? 'nothing'}${before.error ? `; error: ${before.error}` : ''}`)
