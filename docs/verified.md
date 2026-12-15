@@ -232,3 +232,30 @@ arguments, in a folder with a space in its name:
   script itself were gone.
 - With a file of the new name already there, that file stayed untouched and the update kept the old name.
 - The tray menu was rebuilt on every server state change (each load percent); it now changes only with what it shows.
+
+## GPU handoff, live (2026-12-15, Qwen4-35B-A3B Q8_0 pack, RTX 5090, Windows)
+
+Measured first, through Basalt's own server:
+
+| Setting changed | Basalt VRAM | Basalt RAM | Note |
+|---|---|---|---|
+| none (8 GB reserve, 8 slots, 512k, images, 8 GB conversation cache) | 21.2 GB | 24.5 GB | ~316 tok/s |
+| reserve 16 GB | 13.5 GB | 24.3 GB | ~300 tok/s; context ceiling 754k |
+| reserve 24 GB | 5.3 GB | 23.5 GB | ~124 tok/s; context ceiling 51k |
+| 2 slots, 128k, images off, 2 GB cache | 20.8 GB | 16.1 GB | the light settings |
+
+- VRAM follows the reserve alone: Basalt fills the rest with its elastic context cache. RAM follows the other
+  settings together. The conversation cache fills only with use.
+- `POST /unload` freed all VRAM and 24 GB of RAM in 3.9 s; `POST /load` took 22.6 s (a fresh start 26 s).
+  `/sleep` is Linux only and `/v1/vram` needs `--vram-elastic` (Qwen3.8-Flash-Next only).
+- With `min-free-vram-mib`, a request to an unloaded model while another program held the VRAM was refused
+  (503 after 15 s) instead of loading; once the VRAM was free, the next request loaded it.
+- Basalt refuses to start when too little VRAM is left for it ("no VRAM is left for the expert cache").
+
+Through the app (off-screen instance, a copy of a profile on a test port, a renamed ping as the watched program):
+
+- Enough room: the program was detected within 10 s and nothing changed.
+- Pause: the model unloaded within 15 s (VRAM 23.9 → 2.1 GB used) and loaded again 33 s after the program closed.
+- Automatic with a second Basalt holding the remaining VRAM (1.1 GB free) and RAM getting short: Basalt started
+  again with 3 GB of VRAM kept free and the light settings; 3.1 GB were free afterwards. When the program closed,
+  the profile's own settings came back with the same VRAM use as before.
