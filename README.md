@@ -14,9 +14,9 @@ Windows 10/11 x64 with an NVIDIA Blackwell GPU (RTX 50-series), as Basalt itself
 | **Updates** | New basaltctl versions from this repository's releases (download, verify, restart). Basalt releases with notes; update (or install any release), keeping `.venv`, configs and models; one-click rollback. |
 | **Energy** | Power while Basalt runs, kWh and cost per day / week / month, energy per million tokens, and what the same tokens would cost at API prices. A history chart (30 days or 12 months; click a month for its days, a day for its hours) of energy, cost, tokens or running time, with a table of each period. |
 | **Clients** | Ready-to-paste settings for Claude Code, Codex, Hermes and OpenAI-compatible clients, and a test request. |
-| **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (Basalt stops or switches to a lighter profile while listed programs such as a game or Unreal run), the network API key, preview versions, logs and diagnostics. |
+| **Settings** | Basalt folder, tray and autostart, the crash watchdog, GPU handoff (while another program needs the GPU, Basalt leaves room, runs lighter or pauses, as little as needed), the network API key, preview versions, logs and diagnostics. |
 
-What was checked against the real Basalt and this machine: [docs/verified.md](docs/verified.md).
+What was checked against a real Basalt install: [docs/verified.md](docs/verified.md).
 
 ## Use
 
@@ -24,7 +24,7 @@ Put `basaltctl-<version>-portable.exe` anywhere and start it. On the first start
 
 1. **Basalt:** finds an existing install (beside the app, in the usual folders on each drive, in Downloads, or a
    running one), or installs the latest release from GitHub into a folder you choose (default: beside the app's
-   folder, e.g. `C:\Apps\basaltctl` → `C:\Apps\basalt`).
+   folder, e.g. `D:\Tools\basaltctl` → `D:\Tools\basalt`).
 2. **Requirements:** checks the GPU and driver and installs what is missing. The CUDA libraries Basalt loads
    (cuBLAS) come from NVIDIA's own wheels on PyPI into Basalt's `bin` folder, so the CUDA toolkit is not needed;
    Python is a portable copy in `<Basalt>\python` with the `.venv` made from it. Only the Visual C++ runtime installs

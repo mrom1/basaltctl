@@ -23,6 +23,7 @@ export const Channels = {
   serverStop: 'server:stop',
   serverRestart: 'server:restart',
   serverStopExternal: 'server:stop-external',
+  serverResume: 'server:resume',
   serverGetLog: 'server:get-log',
   serverRuns: 'server:runs',
   viewBounds: 'view:bounds',
@@ -514,6 +515,8 @@ export interface Api {
   serverRestart(): Promise<ServerState>
   /** Stops a Basalt this app did not start (status "external"). */
   serverStopExternal(): Promise<ServerState>
+  /** Loads a paused model now; 'busy' when the GPU is still too full. */
+  serverResume(): Promise<'loaded' | 'busy' | 'failed'>
   serverLog(): Promise<LogLine[]>
   serverRuns(): Promise<RunRecord[]>
   setViewBounds(bounds: ViewBounds): void

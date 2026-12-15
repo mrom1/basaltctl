@@ -48,15 +48,15 @@ describe('basaltctl releases', () => {
   })
 
   it('gives an exe named like a release download the new release\'s name, and keeps any other name', () => {
-    expect(updatedExePath('C:\\Apps\\basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('C:\\Apps\\basaltctl-0.2.0-portable.exe')
-    expect(updatedExePath('C:\\Apps\\basaltctl-0.2.0-preview.1-portable.exe', '0.2.0')).toBe('C:\\Apps\\basaltctl-0.2.0-portable.exe')
-    expect(updatedExePath('C:\\Apps\\basaltctl.exe', '0.2.0')).toBe('C:\\Apps\\basaltctl.exe')
-    expect(updatedExePath('C:\\Apps\\my basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('C:\\Apps\\my basaltctl-0.1.0-portable.exe')
-    expect(updatedExePath('C:\\Apps\\basaltctl-0.1.0-portable (1).exe', '0.2.0')).toBe('C:\\Apps\\basaltctl-0.1.0-portable (1).exe')
+    expect(updatedExePath('D:\\Tools\\basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('D:\\Tools\\basaltctl-0.2.0-portable.exe')
+    expect(updatedExePath('D:\\Tools\\basaltctl-0.2.0-preview.1-portable.exe', '0.2.0')).toBe('D:\\Tools\\basaltctl-0.2.0-portable.exe')
+    expect(updatedExePath('D:\\Tools\\basaltctl.exe', '0.2.0')).toBe('D:\\Tools\\basaltctl.exe')
+    expect(updatedExePath('D:\\Tools\\my basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('D:\\Tools\\my basaltctl-0.1.0-portable.exe')
+    expect(updatedExePath('D:\\Tools\\basaltctl-0.1.0-portable (1).exe', '0.2.0')).toBe('D:\\Tools\\basaltctl-0.1.0-portable (1).exe')
   })
 
   it('reads the old path after an update that renamed the exe', () => {
-    expect(updatedFrom(['exe', '--hidden', '--updated-from=C:\\Apps\\basaltctl-0.1.0-portable.exe'])).toBe('C:\\Apps\\basaltctl-0.1.0-portable.exe')
+    expect(updatedFrom(['exe', '--hidden', '--updated-from=D:\\Tools\\basaltctl-0.1.0-portable.exe'])).toBe('D:\\Tools\\basaltctl-0.1.0-portable.exe')
     expect(updatedFrom(['exe', '"--updated-from=C:\\My Apps\\x.exe"'.replace(/^"|"$/g, '')])).toBe('C:\\My Apps\\x.exe')
     expect(updatedFrom(['exe'])).toBeNull()
   })
@@ -65,19 +65,19 @@ describe('basaltctl releases', () => {
 describe('running programs for GPU handoff', () => {
   it('one row per program, most VRAM first, without Basalt, this app and Windows\' own', () => {
     const text = [
-      'Wow|20128|3812622336|World of Warcraft',
-      'Wow|20999|104857600|',
-      'UnrealEditor|300|0|MyProject - Unreal Editor',
-      'basalt|25516|19117604864|',
+      'Render|1001|3812622336|Render Studio',
+      'Render|1002|104857600|',
+      'Editor|1003|0|Project - Editor',
+      'basalt|1004|19117604864|',
       'basaltctl|1|0|basaltctl',
       'explorer|2|0|',
-      'NVIDIA Overlay|9824|106006691840|',
-      'firefox|14440|438304768|Hugging Face – Mozilla Firefox'
+      'NVIDIA Overlay|1005|106006691840|',
+      'browser|1006|438304768|Start page – Browser'
     ].join('\r\n')
     expect(parseRunningPrograms(text, 32607)).toEqual([
-      { exe: 'Wow.exe', title: 'World of Warcraft', vramMib: 3736 },
-      { exe: 'firefox.exe', title: 'Hugging Face – Mozilla Firefox', vramMib: 418 },
-      { exe: 'UnrealEditor.exe', title: 'MyProject - Unreal Editor', vramMib: 0 }
+      { exe: 'Render.exe', title: 'Render Studio', vramMib: 3736 },
+      { exe: 'browser.exe', title: 'Start page – Browser', vramMib: 418 },
+      { exe: 'Editor.exe', title: 'Project - Editor', vramMib: 0 }
     ])
   })
 })

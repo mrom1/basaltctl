@@ -30,13 +30,13 @@ describe('SettingsStore', () => {
   })
 
   it('writes plain UTF-8 JSON without a byte-order mark and reads it back', async () => {
-    await new SettingsStore(file).update({ basaltDir: 'C:\\Apps\\basalt' })
+    await new SettingsStore(file).update({ basaltDir: 'D:\\Tools\\basalt' })
     const bytes = await readFile(file)
     expect(bytes[0]).toBe('{'.charCodeAt(0))
 
     const again = new SettingsStore(file)
     await again.load()
-    expect(again.get().basaltDir).toBe('C:\\Apps\\basalt')
+    expect(again.get().basaltDir).toBe('D:\\Tools\\basalt')
     expect(await readdir(dir)).toEqual(['basaltctl.json'])
   })
 

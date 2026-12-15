@@ -45,7 +45,7 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
             <dt>Parallel requests</dt><dd>How many requests Basalt works on at once (slots). Useful for several agents at the same time; with 8, a single request runs 5-10% slower than with 1.</dd>
             <dt>VRAM reserve</dt><dd>Graphics memory Basalt leaves free for other programs, fixed at start. The model's parts that do not fit then run from RAM, a little slower.</dd>
             <dt>Conversation cache</dt><dd>RAM that keeps idle conversations, so an agent that comes back does not wait for its whole prompt to be read again.</dd>
-            <dt>N-gram table</dt><dd>A large part of some models (Qwen4) that can stay on the SSD (default) or be locked in RAM, which is about 5% faster but takes its full size in RAM (20 GB for the Unbound Q8 pack).</dd>
+            <dt>N-gram table</dt><dd>A large part of some models (Qwen4) that can stay on the SSD (default) or be locked in RAM, which is about 5% faster but takes its full size in RAM (20 GB for the Qwen4-35B-A3B Q8 pack).</dd>
             <dt>Images</dt><dd>Lets clients send pictures. "Dynamic" uses no VRAM between pictures.</dd>
             <dt>Unload when idle</dt><dd>Frees all VRAM after this many seconds without requests; the next request loads the model again.</dd>
             <dt>Network</dt><dd>Lets other devices on your network use Basalt, protected by the API key in Settings.</dd>

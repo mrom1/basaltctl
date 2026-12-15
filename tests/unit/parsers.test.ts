@@ -23,11 +23,11 @@ describe('explainExit', () => {
 
   it("prefers Basalt's specific model error over its summary line (seen with an unknown flag)", () => {
     const lines = [
-      line("[server] error: model 'unbound': --config C:\\Apps\\basalt\\basaltctl\\e2e-bad.json: --no-such-flag is not an engine flag"),
+      line("[server] error: model 'qwen4': --config D:\\Tools\\basalt\\basaltctl\\e2e-bad.json: --no-such-flag is not an engine flag"),
       line('[server] error: no model passed its checks'),
       line('[server] stopped')
     ]
-    expect(explainExit(2, lines, false)).toBe("Basalt refused the configuration: model 'unbound': --no-such-flag is not an engine flag")
+    expect(explainExit(2, lines, false)).toBe("Basalt refused the configuration: model 'qwen4': --no-such-flag is not an engine flag")
   })
 
   it('recognises out-of-memory and port conflicts', () => {
@@ -49,21 +49,21 @@ describe('GPU readings', () => {
   })
 
   it('sums per-process VRAM and drops impossible values (the NVIDIA Overlay reported 101 GB)', () => {
-    const text = ['9824|NVIDIA Overlay|106006691840', '20168|basalt|19117604864', '20128|Wow|3812622336', '20128|Wow|1048576', 'junk'].join('\r\n')
+    const text = ['1000|NVIDIA Overlay|106006691840', '2000|basalt|19117604864', '3000|Editor|3812622336', '3000|Editor|1048576', 'junk'].join('\r\n')
     expect(parseGpuProcesses(text, 32607)).toEqual([
-      { pid: 20168, name: 'basalt', dedicatedMib: 18232 },
-      { pid: 20128, name: 'Wow', dedicatedMib: 3637 }
+      { pid: 2000, name: 'basalt', dedicatedMib: 18232 },
+      { pid: 3000, name: 'Editor', dedicatedMib: 3637 }
     ])
   })
 })
 
 describe('Hugging Face links', () => {
   it('reads the forms people paste', () => {
-    expect(parseHfLink('https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt')).toEqual({ repo: 'nokeepai/Qwen4-35B-A3B-Unbound-Basalt' })
-    expect(parseHfLink('nokeepai/Qwen4-35B-A3B-Unbound-Basalt')).toEqual({ repo: 'nokeepai/Qwen4-35B-A3B-Unbound-Basalt' })
+    expect(parseHfLink('https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt')).toEqual({ repo: 'jesdga/Qwen4-35B-A3B-Basalt' })
+    expect(parseHfLink('jesdga/Qwen4-35B-A3B-Basalt')).toEqual({ repo: 'jesdga/Qwen4-35B-A3B-Basalt' })
     expect(parseHfLink('hf.co/jesdga/Qwen4-35B-A3B-Basalt/tree/main/')).toEqual({ repo: 'jesdga/Qwen4-35B-A3B-Basalt', revision: 'main' })
-    expect(parseHfLink('https://huggingface.co/nokeepai/X-Basalt/blob/v1.4/Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt')).toEqual({ repo: 'nokeepai/X-Basalt', revision: 'v1.4', file: 'Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt' })
-    expect(parseHfLink('https://huggingface.co/nokeepai/X/resolve/main/sub%20dir/a.basalt')).toEqual({ repo: 'nokeepai/X', revision: 'main', file: 'sub dir/a.basalt' })
+    expect(parseHfLink('https://huggingface.co/owner/X-Basalt/blob/v1.4/Qwen4-35B-A3B-NVFP4-PLE-Q8_0.basalt')).toEqual({ repo: 'owner/X-Basalt', revision: 'v1.4', file: 'Qwen4-35B-A3B-NVFP4-PLE-Q8_0.basalt' })
+    expect(parseHfLink('https://huggingface.co/owner/X/resolve/main/sub%20dir/a.basalt')).toEqual({ repo: 'owner/X', revision: 'main', file: 'sub dir/a.basalt' })
   })
 
   it('refuses what is not a model repository', () => {
@@ -74,15 +74,15 @@ describe('Hugging Face links', () => {
 
   it('offers the .basalt packs with checksums, smallest first, and notes the shipped configs', () => {
     const r = pickPacks([
-      { rfilename: 'Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt', size: 44624659119, lfs: { sha256: 'c0021c', size: 44624659119 } },
-      { rfilename: 'Qwen4-35B-A3B-Unbound-NVFP4.basalt', lfs: { sha256: '5cbfb2', size: 34384265959 } },
+      { rfilename: 'Qwen4-35B-A3B-NVFP4-PLE-Q8_0.basalt', size: 44624659119, lfs: { sha256: 'c0021c', size: 44624659119 } },
+      { rfilename: 'Qwen4-35B-A3B-NVFP4.basalt', lfs: { sha256: '5cbfb2', size: 34384265959 } },
       { rfilename: 'basalt_Q8_0.json', size: 236 },
       { rfilename: 'README.md', size: 4923 },
       { rfilename: 'assets/banner.png', lfs: { sha256: 'aa', size: 1 } }
     ])
     expect(r.packs.map((p) => [p.path, p.bytes, p.sha256])).toEqual([
-      ['Qwen4-35B-A3B-Unbound-NVFP4.basalt', 34384265959, '5cbfb2'],
-      ['Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt', 44624659119, 'c0021c']
+      ['Qwen4-35B-A3B-NVFP4.basalt', 34384265959, '5cbfb2'],
+      ['Qwen4-35B-A3B-NVFP4-PLE-Q8_0.basalt', 44624659119, 'c0021c']
     ])
     expect(r.configs).toEqual(['basalt_Q8_0.json'])
   })
@@ -122,9 +122,9 @@ describe('other parsers', () => {
     expect(pick?.name).toBe('ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip')
   })
 
-  it('finds watched games in tasklist output, with or without .exe', () => {
-    const running = parseTasklist('"Wow.exe","20128","Console","1","3,812,622 K"\r\n"dwm.exe","2036","Console","1","100 K"\r\n')
-    expect(findWatched(['UnrealEditor.exe', 'wow'], running)).toBe('wow')
-    expect(findWatched(['UnrealEditor.exe'], running)).toBeNull()
+  it('finds watched programs in tasklist output, with or without .exe', () => {
+    const running = parseTasklist('"Editor.exe","3000","Console","1","3,812,622 K"\r\n"dwm.exe","4000","Console","1","100 K"\r\n')
+    expect(findWatched(['Render.exe', 'editor'], running)).toBe('editor')
+    expect(findWatched(['Render.exe'], running)).toBeNull()
   })
 })

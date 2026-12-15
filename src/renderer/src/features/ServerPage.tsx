@@ -93,6 +93,21 @@ export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'ch
       ) : null}
       {actionError ? <div className="banner err">{actionError}</div> : null}
       {server.reason && (server.status === 'stopped' || server.status === 'starting') ? <div className="banner">{server.status === 'stopped' ? 'Stopped' : 'Starting'}: {server.reason}</div> : null}
+      {server.paused && server.status === 'ready' ? (
+        <div className="banner">
+          Paused: {server.paused}. The model is unloaded and loads again when that program closes; the server keeps answering meanwhile.
+          <div className="row" style={{ marginTop: 10 }}>
+            <Button kind="ghost" onClick={() => act(async () => {
+              const r = await window.api.serverResume()
+              if (r === 'busy') throw new Error('Not loaded: the GPU is still in use by another program. It loads when there is room.')
+              if (r === 'failed') throw new Error('The model could not be loaded; see the console log.')
+            })}>Load now</Button>
+          </div>
+        </div>
+      ) : null}
+      {server.adjusted && (server.status === 'ready' || server.status === 'starting') ? (
+        <div className="banner">Running with {server.adjusted}, while {server.reason?.replace(/ needs the GPU$/, '') ?? 'another program'} needs the GPU. The profile's own settings come back when it closes.</div>
+      ) : null}
 
       <Tabs<Tab>
         value={tab}
@@ -127,7 +142,7 @@ function StatusBlock({ server, selected }: { server: ServerState; selected: stri
       <span className={`dot ${server.status}`} />
       <div>
         <div className="status-title">
-          {STATUS_TEXT[server.status]}
+          {server.paused && server.status === 'ready' ? 'Paused' : STATUS_TEXT[server.status]}
           {server.status === 'starting' && server.loadPercent !== null ? <span className="muted"> · loading {Math.round(server.loadPercent)}%</span> : null}
         </div>
         <div className="status-sub mono">

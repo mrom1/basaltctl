@@ -35,16 +35,17 @@ export class AppTray {
   update(state: ServerState): void {
     const running = state.status === 'ready' || state.status === 'starting'
     const profile = this.actions.activeProfileName()
-    this.tray.setToolTip(`${PRODUCT_NAME} · Basalt ${LABEL[state.status]}${state.profileName ? ` · ${state.profileName}` : ''}`)
+    const label = state.paused && state.status === 'ready' ? 'paused' : LABEL[state.status]
+    this.tray.setToolTip(`${PRODUCT_NAME} · Basalt ${label}${state.profileName ? ` · ${state.profileName}` : ''}`)
     // The state changes every second while a model loads. Replacing the menu while it is open leaves the
     // open one dead (it stops reacting, or ends up behind the taskbar), so it is only replaced when what
     // it shows changes.
-    const key = JSON.stringify([state.status, running, profile])
+    const key = JSON.stringify([label, running, profile])
     if (key === this.menuKey) return
     this.menuKey = key
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: `Basalt ${LABEL[state.status]}`, enabled: false },
+        { label: `Basalt ${label}`, enabled: false },
         { type: 'separator' },
         { label: `Open ${PRODUCT_NAME}`, click: () => this.actions.show() },
         running

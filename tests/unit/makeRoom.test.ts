@@ -180,9 +180,9 @@ describe('GPU handoff', () => {
     expect(server.calls).toEqual(['stop'])
   })
 
-  it('reads the old "gaming" settings into the new shape', () => {
-    const r = parseSettings({ version: 1, gaming: { enabled: true, processes: ['Editor.exe'], action: 'profile', gamingProfileId: 'g1' } })
+  it('reads settings written by 0.2.0 (action "stop", no trigger) into the new shape', () => {
+    const r = parseSettings({ version: 1, makeRoom: { enabled: true, processes: ['Editor.exe'], action: 'stop', profileId: null } })
     expect(r.success).toBe(true)
-    expect(r.data?.makeRoom).toMatchObject({ enabled: true, processes: ['Editor.exe'], action: 'profile', profileId: 'g1', trigger: 'list' })
+    expect(r.data?.makeRoom).toMatchObject({ enabled: true, processes: ['Editor.exe'], action: 'stop', trigger: 'list', vramMib: 2048 })
   })
 })

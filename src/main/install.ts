@@ -85,7 +85,7 @@ export async function findInstalls(appDir: string | null, current: string | null
   return found
 }
 
-/** Where a new Basalt goes by default: beside the app's folder (C:\Apps\basaltctl → C:\Apps\basalt). */
+/** Where a new Basalt goes by default: beside the app's folder (D:\Tools\basaltctl → D:\Tools\basalt). */
 export function defaultInstallDir(appDir: string | null): string {
   return appDir ? join(dirname(appDir), 'basalt') : join(homedir(), 'basalt')
 }

@@ -163,21 +163,8 @@ export const SettingsSchema = z.looseObject({
   benchmarks: z.array(BenchResultSchema).default([])
 })
 
-/** Settings written by older versions: "gaming" became "makeRoom". */
-function migrate(raw: unknown): unknown {
-  if (typeof raw !== 'object' || raw === null) return raw
-  const s = { ...(raw as Record<string, unknown>) }
-  const old = s['gaming'] as Record<string, unknown> | undefined
-  if (old && typeof old === 'object' && !s['makeRoom']) {
-    const { gamingProfileId, ...rest } = old
-    s['makeRoom'] = { ...rest, profileId: gamingProfileId ?? null }
-  }
-  delete s['gaming']
-  return s
-}
-
-/** Parses a settings file, upgrading older shapes first. */
-export const parseSettings = (raw: unknown): ReturnType<typeof SettingsSchema.safeParse> => SettingsSchema.safeParse(migrate(raw))
+/** Parses a settings file; missing fields get their defaults. */
+export const parseSettings = (raw: unknown): ReturnType<typeof SettingsSchema.safeParse> => SettingsSchema.safeParse(raw)
 
 export type Settings = z.infer<typeof SettingsSchema>
 

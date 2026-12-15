@@ -142,7 +142,7 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
   }
   const freeRamGib = freemem() / GIB
   if (profile?.pleIo === 'ram' && freeRamGib < 26) {
-    out.push(result('ram', 'Free RAM', 'warn', `${freeRamGib.toFixed(1)} GiB free. "N-gram table in RAM" locks the whole table (20.3 GiB for the Unbound Q8_0 pack); with too little RAM other programs get swapped out.`))
+    out.push(result('ram', 'Free RAM', 'warn', `${freeRamGib.toFixed(1)} GiB free. "N-gram table in RAM" locks the whole table (20.3 GiB for the Qwen4-35B-A3B Q8_0 pack); with too little RAM other programs get swapped out.`))
   } else {
     out.push(result('ram', 'Free RAM', 'info', `${freeRamGib.toFixed(1)} GiB free.`))
   }

@@ -85,7 +85,7 @@ export interface IpcHandle {
 
 // Calls that change something are logged with how long they took; reads only when they fail.
 const ACTIONS = new Set<string>([
-  Channels.serverStart, Channels.serverStop, Channels.serverRestart, Channels.serverStopExternal,
+  Channels.serverStart, Channels.serverStop, Channels.serverRestart, Channels.serverStopExternal, Channels.serverResume,
   Channels.profilesSave, Channels.profilesDelete, Channels.profilesStarters, Channels.profilesImport,
   Channels.checksFix, Channels.updatesInstall, Channels.updatesRollback, Channels.energyReset,
   Channels.modelsVerify, Channels.modelsAddFile, Channels.modelsRemoveFile, Channels.modelsDownloadPause, Channels.modelsDownloadDiscard,
@@ -214,6 +214,7 @@ export function registerIpc(svc: Services): IpcHandle {
   handle(Channels.serverStop, () => server.stop())
   handle(Channels.serverRestart, () => server.restart())
   handle(Channels.serverStopExternal, () => server.stopExternal())
+  handle(Channels.serverResume, () => server.resume('loaded by hand'))
   handle(Channels.serverGetLog, () => server.getLog())
   handle(Channels.serverRuns, () => server.getRuns())
   ipcMain.on(Channels.viewBounds, (_e, bounds: ViewBounds) => svc.view()?.setBounds(bounds))

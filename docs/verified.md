@@ -1,6 +1,6 @@
 # Verified findings
 
-Facts about Basalt and this machine that the app relies on, with how they were checked. Basalt v0.7.3 (Windows
+Facts about Basalt and Windows that the app relies on, with how they were checked. Basalt v0.7.3 (Windows
 x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 IoT Enterprise LTSC 2021.
 
 ## Basalt
@@ -14,11 +14,11 @@ x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 Io
   on PATH (`docs/platforms.md`). With CUDA 13.2's `bin\x64` on PATH, `basalt.exe --version` prints `v0.7.3`.
 - **One pack, one entry per config.** Two entries sharing a cache directory (the same pack) stop the start
   (`docs/configuration/models.md`).
-- **Readiness:** `GET /health` returns JSON with `loaded: true` once weights are in. Load of the Unbound Q8 pack:
+- **Readiness:** `GET /health` returns JSON with `loaded: true` once weights are in. Load of the Qwen4-35B-A3B Q8 pack:
   ~19 s.
 - **Pages:** `/` (console with Requests/Slots/Hardware/Logs tabs, `#tab=req|slots|hw|logs`), `/api-monitor`
   (request inspector). Chat is a panel opened from the top bar. Pricing ("what these tokens would cost at API
-  prices") is in the `â€¦` menu.
+  prices") is in the `…` menu.
 - **JSON endpoints:** `/v1/status`, `/metrics` (JSON; Prometheus with `?format=prometheus`), `/slots`,
   `/v1/models`, `/api/state/stream` (SSE), `/api/logs/stream` (SSE).
 - **Energy:** Basalt exposes GPU power only live (`/metrics` `history.gpus[].power`, 60 s) and as
@@ -26,7 +26,7 @@ x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 Io
 - **`vram-elastic` is Flash-Next only**; for Qwen4 the VRAM reserve is fixed at start.
 - **`idle-sleep` is Linux only**; `idle-unload` works on Windows.
 
-## Performance (Unbound Q8_0 pack, `Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt`)
+## Performance (Qwen4-35B-A3B Q8_0 pack, `Qwen4-35B-A3B-NVFP4-PLE-Q8_0.basalt`)
 
 `basalt-bench -r 2`, tok/s, GPU otherwise idle:
 
@@ -37,8 +37,8 @@ x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 Io
 | reserve 1024, int8, ple ram | 487 | 1113 | 380 | 33.9k |
 | reserve 1024, nvfp4, ple ram | 514 | 1122 | 391 | 34.2k |
 
-Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 â†’ ~300â€“368 tok/s, 2 â†’ 589 aggregate,
-4 â†’ 923, 8 â†’ 1,217. One slot: 330â€“386 for a single request. A game sharing the GPU dropped one request to ~130.
+Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 → ~300–368 tok/s, 2 → 589 aggregate,
+4 → 923, 8 → 1,217. One slot: 330–386 for a single request. Another program sharing the GPU dropped one request to ~130.
 
 - `ple-io ram` locks 20.3 GiB of RAM for this pack (`placed n-gram table 20.3GiB`).
 - 512k context with nvfp4 and 8 slots: KV ceiling 16.7 GiB, about 2.48M tokens across slots.
@@ -47,7 +47,7 @@ Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 â†’ ~30
 
 - Electron 45's npm package has no install script; the binary comes from `node node_modules/electron/install.js`
   (npm 11 does not run it automatically here).
-- electron-builder needs an icon of at least 256Ã—256; `resources/icon.png` is Basalt's SVG mark rendered at 512.
+- electron-builder needs an icon of at least 256×256; `resources/icon.png` is Basalt's SVG mark rendered at 512.
 - The portable exe runs from `%TEMP%\<random>\basaltctl.exe`; `PORTABLE_EXECUTABLE_DIR` names the real folder.
   Checked: settings were read from next to the exe.
 - Files read at run time (the tray icon) must be listed in `electron-builder.yml` `files`; `out/**` alone missed it.
@@ -61,20 +61,20 @@ Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 â†’ ~30
 and prints exceptions. Screen captures of the desktop are not used: they would capture (or steal focus from)
 whatever the user is doing.
 
-- **Import:** the user's `basalt_config.json` became one profile with every value carried over.
-- **Start â†’ ready:** ~16 s for the Unbound Q8 pack; `/health` `loaded` flips once weights are in.
-- **UTF-8:** Basalt's console printed `slots 8 Ãƒâ€” up to` through a pipe until `PYTHONUTF8=1` and
-  `PYTHONIOENCODING=utf-8` were set for the child; now `slots 8 Ã— up to`.
+- **Import:** an existing `basalt_config.json` became one profile with every value carried over.
+- **Start → ready:** ~16 s for the Qwen4-35B-A3B Q8 pack; `/health` `loaded` flips once weights are in.
+- **UTF-8:** Basalt's console printed `slots 8 Ã— up to` through a pipe until `PYTHONUTF8=1` and
+  `PYTHONIOENCODING=utf-8` were set for the child; now `slots 8 × up to`.
 - **Embedded page:** Basalt's console loads in the `WebContentsView` at the page area's bounds.
-- **Test request:** streamed, first token 504-587 ms, 187-238 tok/s for a 28-token reply (a game ran on the GPU).
+- **Test request:** streamed, first token 504-587 ms, 187-238 tok/s for a 28-token reply (another program used the GPU at the time).
 - **Stop:** `taskkill /T /F` on `basalt.exe` ends the Python server and the engine; VRAM returns.
 - **Closing the app** (window close) stops a running server before exiting; nothing is left running.
 - **Refused config:** an unknown engine flag exits with code 2. Basalt prints the specific reason first
-  (`error: model 'unbound': --config <path>: --no-such-flag is not an engine flag`) and then a summary
+  (`error: model 'qwen4': --config <path>: --no-such-flag is not an engine flag`) and then a summary
   (`error: no model passed its checks`); the app shows the specific one.
 - **Outside Basalt:** a Basalt started by hand is detected within 5 s as "running outside basaltctl". The port's
   listener (from `netstat -ano`) is the Python server, whose parent is `basalt.exe serve`; ending that tree stops it.
-- **Checks:** all pass on this machine; FFmpeg absent (info).
+- **Checks:** all passed on the test PC; FFmpeg absent (info).
 - **Update / rollback** (on a scratch copy of the release files, never the real install): installing v0.7.2 over
   v0.7.3 took 18 s (78 MB download) and `basalt.exe --version` reported v0.7.2; a user folder survived; rollback
   restored v0.7.3 with 268 files / 205.7 MB, identical to the real install. Requirements did not change between them.
@@ -85,9 +85,8 @@ whatever the user is doing.
 - **Models:** the `hf download` metadata (`.cache\huggingface\download\<file>.metadata`) holds the commit, then the
   LFS etag, which is the file's SHA-256. Hashing the 41.6 GiB pack took 30 s and matched; the Hugging Face tree API
   (`/api/models/<repo>/tree/main?recursive=true`, `lfs.oid`) reported the same SHA-256, so no update.
-- **GPU handoff** (first called gaming mode; settings key `makeRoom`, old `gaming` files are migrated): `Wow.exe`
-  was detected within one 10 s poll; with Basalt stopped nothing was changed. The stop and restore transitions are
-  covered by unit tests (`tests/unit/makeRoom.test.ts`), not run live during a game.
+- **GPU handoff** (settings key `makeRoom`): a listed program was detected within one 10 s poll; with Basalt
+  stopped nothing was changed. The live run of pausing and loading again is under "GPU handoff, live" below.
 - **Packaged build:** the unpacked build from `npm run dist` started, served and stopped Basalt the same way.
 
 ## Hugging Face downloads (2026-12-14)
@@ -95,11 +94,11 @@ whatever the user is doing.
 - `GET https://huggingface.co/<repo>/resolve/<rev>/<file>` redirects to `us.aws.cdn.hf.co`, which answers Range
   requests with `206` and `Content-Range: bytes a-b/<size>` anywhere in a 34 GB file.
 - `GET /api/models/<repo>?blobs=true` gives the commit (`sha`) and every file's `lfs.sha256` and size in one call
-  (the approach of the user's Talira app). Downloads are pinned to that commit, so all ranges come from one file.
+ . Downloads are pinned to that commit, so all ranges come from one file.
 - A GGUF-only repository (e.g. `bartowski/Qwen_Qwen3-0.6B-GGUF`) is refused with an explanation.
 - Real download into a scratch folder: 8 connections reached 31 MB/s (the line's ~250 Mbit/s); pause and resume
   twice kept 212 MB then 331 MB, each resume continuing at the recorded byte.
-- Downloads list (v0.1.1): started a 32 GB pack, switched Models â†’ Energy â†’ Models: the row showed live progress
+- Downloads list (v0.1.1): started a 32 GB pack, switched Models → Energy → Models: the row showed live progress
   (30 MB/s). Paused at 307 MiB; the paused row stayed after another page change; Resume continued from there;
   Discard deleted the partial file and the record. Killing the app mid-download and starting it again showed
   the download as paused (25 MiB) with Resume and Discard.
@@ -111,8 +110,8 @@ whatever the user is doing.
 
 ## Rename to basaltctl (2026-12-14)
 
-The packaged build, started with `--hidden` (no window), carried over the real installation: `BasaltDeck.json` â†’
-`basaltctl.json` next to the exe, and `<basalt>\basaltdeck` â†’ `<basalt>\basaltctl` with the profile config and
+The packaged build, started with `--hidden` (no window), carried over the real installation: `BasaltDeck.json` →
+`basaltctl.json` next to the exe, and `<basalt>\basaltdeck` → `<basalt>\basaltctl` with the profile config and
 its `.totals.json`. Electron's own folder is named after `productName` (`%APPDATA%\basaltctl`); the old
 `%APPDATA%\BasaltDeck` held only Chromium caches and was deleted.
 
@@ -120,12 +119,12 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
 
 - **What basalt.exe loads:** its import strings name `cublas64_13.dll`, `cublasLt64_13.dll`, `nvcuda.dll` (the
   driver), `nvcudart_hybrid64.dll` and the MSVC runtime (`msvcp140.dll`, `vcruntime140(_1).dll`,
-  `msvcp140_atomic_wait.dll`) â€” not `cudart64_13.dll`: the CUDA runtime is linked in. `nvcudart_hybrid64.dll` is on
+  `msvcp140_atomic_wait.dll`) — not `cudart64_13.dll`: the CUDA runtime is linked in. `nvcudart_hybrid64.dll` is on
   no path on this PC and Basalt runs, so it is optional. The check therefore asks for cuBLAS only.
 - **cuBLAS without the toolkit:** PyPI's `nvidia-cublas` 13.11.0.59 (365 MB) and `nvidia-cuda-runtime` 13.5.76
   (3 MB) have `win_amd64` wheels holding `nvidia/cu13/bin/x86_64/cublas64_13.dll`, `cublasLt64_13.dll` and
   `cudart64_13.dll`. With all CUDA folders removed from PATH, `basalt.exe --version` failed with `-1073741515`;
-  with the wheel DLLs in `bin` it printed `v0.7.3`. A full `basalt serve` of the Unbound Q8 pack from a fresh
+  with the wheel DLLs in `bin` it printed `v0.7.3`. A full `basalt serve` of the Qwen4-35B-A3B Q8 pack from a fresh
   install, CUDA off PATH, loaded and answered a chat request.
 - **Portable Python:** astral-sh/python-build-standalone publishes
   `cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only.tar.gz` (45 MB) with a `SHA256SUMS` asset; Windows'
@@ -136,7 +135,7 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
   from the outgoing `bin` into the new one, on update and on rollback.
 - **Finding Basalt:** beside the app, `basalt`/`basalt-v*` folders in the home, Downloads, Desktop and
   `%LOCALAPPDATA%\Programs`, and in the root, `Apps`, `Tools`, `AI` and `Program Files` of drives C-J, plus a
-  running `basalt.exe`. On this PC it found `C:\Apps\basalt` in 330 ms.
+  running `basalt.exe`. It found the install in 330 ms.
 - **Model suggestions** are the rows of the installed Basalt's README "Models" table that link a Hugging Face repo
   (9 in 0.7.3; GLM, which needs converting, is left out).
 - **Setup walk-through** (isolated test instance, fresh settings): found Basalt, checks all OK, picked the pack,
@@ -151,7 +150,7 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
   ends every child when the launcher exits, which is exactly when the helper starts working. Run by hand, the same
   script swapped and relaunched correctly. Created through WMI (`Win32_Process.Create`), the helper is a child of
   the WMI service, outside the job, and it worked.
-- GitHub release assets carry `digest: "sha256:â€¦"`; the app checks downloads of itself and of Basalt against it.
+- GitHub release assets carry `digest: "sha256:…"`; the app checks downloads of itself and of Basalt against it.
 - End to end against a local stand-in for the GitHub API (`BASALTCTL_UPDATE_API`) serving a real v0.1.1 build:
   v0.1.0 found it, downloaded and verified it, restarted, and v0.1.1 came up from the same path with the same
   arguments (its DevTools port answered); the old exe and the helper's files were gone.
@@ -160,14 +159,14 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
 
 ## GPU handoff program list
 
-- `Get-Process` with `MainWindowHandle` plus the GPU memory counters lists what a user would pick: here WoW at
-  4.9 GiB first, then browsers and launchers; Basalt, basaltctl and Windows' own shell processes are left out.
+- `Get-Process` with `MainWindowHandle` plus the GPU memory counters lists what a user would pick: programs with
+  a window or VRAM, most VRAM first; Basalt, basaltctl and Windows' own shell processes are left out.
   The list shows window titles, which can be private (browser tabs): it is only shown in the app, never stored.
 
 ## Settings location
 
 - Default `%APPDATA%\basaltctl\basaltctl.json`; a `basaltctl.json` (or old `BasaltDeck.json`) next to the exe wins
-  (portable mode), so the installed copy at `C:\Apps\basaltctl` keeps its file.
+  (portable mode), so a copy that already has its file there keeps it.
 
 ## Testing beside a running basaltctl
 
@@ -193,7 +192,7 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
 Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test ports 18190/18191:
 
 - A Node server listening on 127.0.0.1:18190: the start failed at once with "Port 18190 is in use by node.exe
-  (pid â€¦, started by powershell.exe). Stop that program, or use port 18191 instead." in the banner and the console
+  (pid …, started by powershell.exe). Stop that program, or use port 18191 instead." in the banner and the console
   (which used to stay empty), and as a previous run. "Use port 18191 and start" saved the port and started.
 - A server answering `/health` like Basalt on 18191: the start failed naming it; a few seconds later the status
   became "Running outside basaltctl" and the reason stayed (it used to vanish at that moment).
@@ -201,10 +200,10 @@ Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test por
 ## Diagnostics (2026-12-14, Axiom free plan, EU)
 
 - Ingest: `POST https://eu-central-1.aws.edge.axiom.co/v1/ingest/<dataset>?timestamp-field=_time` with
-  `Content-Type: application/x-ndjson` and `Content-Encoding: gzip` answers 200 `{"ingested":2,"failed":0,â€¦}`.
+  `Content-Type: application/x-ndjson` and `Content-Encoding: gzip` answers 200 `{"ingested":2,"failed":0,…}`.
   A Basic token for one dataset can ingest but gets 403 on both query endpoints.
 - Query: `POST https://api.axiom.co/v1/datasets/_apl?format=tabular|legacy` works; the EU edge
-  `â€¦/v1/query/_apl` answered 400. An "advanced" token with every dataset action ticked can also ingest (its
+  `…/v1/query/_apl` answered 400. An "advanced" token with every dataset action ticked can also ingest (its
   "create" action), but not manage tokens or monitors.
 - Free plan (Axiom's limits page): 3 datasets, 256 fields per dataset, 30 days retention, 500 GB/month loading.
 - In the app (off-screen instance, test dataset): a code whose address was changed to another host was refused
@@ -218,7 +217,7 @@ Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test por
 
 ## Not run live
 
-- **basalt-bench from the app:** not run, because a game was running on the GPU during the session; the table
+- **basalt-bench from the app:** not run, because another program used the GPU during the session; the table
   parser is unit-tested against the real output format, and `basalt-bench` itself was run by hand earlier.
 - Start with Windows (`setLoginItemSettings`) and Windows notifications: wired up, not observed.
 

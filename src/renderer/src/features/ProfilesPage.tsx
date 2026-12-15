@@ -13,7 +13,7 @@ const KV_LABELS: Record<(typeof KV_FORMATS)[number], string> = {
   k8v5: 'k8v5 (experimental)'
 }
 
-/** "Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0" from a pack's path. */
+/** "Qwen4-35B-A3B-NVFP4-PLE-Q8_0" from a pack's path. */
 const modelLabel = (path: string): string => (path.split(/[\\/]/).pop() ?? path).replace(/\.basalt$/i, '') || 'no model chosen'
 const gb = (mib: number): string => `${Math.round((mib / 1024) * 10) / 10} GB`
 
@@ -274,7 +274,7 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
           <Field label="VRAM left free (MiB)" hint="Empty: the model's own small default."><NumberInput nullable placeholder="default" value={draft.vramReserveMib} min={0} step={512} onChange={(v) => set('vramReserveMib', v)} /></Field>
           <Field label="KV cache format"><Select value={draft.kv} options={KV_FORMATS.map((k) => ({ value: k, label: KV_LABELS[k] }))} onChange={(v) => set('kv', v)} /></Field>
           <Field label="Conversation cache (MiB)" hint="RAM that keeps idle conversations, so returning agents don't re-read their prompt. Grows with use up to this size. Empty: off."><NumberInput nullable placeholder="off" value={draft.conversationCacheMib} min={0} step={1024} onChange={(v) => set('conversationCacheMib', v)} /></Field>
-          <Field label="N-gram table" hint="RAM is about 5% faster and makes cold prompt reads steady, but locks the whole table in RAM (20.3 GiB for the Unbound Q8_0 pack).">
+          <Field label="N-gram table" hint="RAM is about 5% faster and makes cold prompt reads steady, but locks the whole table in RAM (20.3 GiB for the Qwen4-35B-A3B Q8_0 pack).">
             <Select value={draft.pleIo} options={PLE_IO.map((v) => ({ value: v, label: v === 'direct' ? 'Read from SSD (direct)' : 'Locked in RAM' }))} onChange={(v) => set('pleIo', v)} />
           </Field>
           <Field label="Images"><Select value={draft.vision} options={VISION_MODES.map((v) => ({ value: v, label: v === 'off' ? 'Off' : v === 'dynamic' ? 'On (dynamic, no VRAM between images)' : 'On (CPU, slow)' }))} onChange={(v) => set('vision', v)} /></Field>

@@ -13,19 +13,19 @@ import {
 let n = 0
 const ids = (): string => `p${++n}`
 
-const pack = 'C:\\Apps\\basalt\\unbound-basalt-1.4\\Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt'
+const pack = 'D:\\Tools\\basalt\\models\\Qwen4-35B-A3B-NVFP4-PLE-Q8_0.basalt'
 
 describe('buildBasaltConfig', () => {
-  it("produces the config shape verified on Basalt 0.7.3 for the user's setup", () => {
+  it("produces the config shape verified on Basalt 0.7.3", () => {
     const profile = ProfileSchema.parse({
-      id: 'a', name: 'Unbound', model: pack, alias: 'unbound', kv: 'nvfp4', maxContext: 524288,
+      id: 'a', name: 'Qwen4', model: pack, alias: 'qwen4', kv: 'nvfp4', maxContext: 524288,
       maxRunning: 8, vramReserveMib: 8192, conversationCacheMib: 8192, pleIo: 'direct', vision: 'dynamic', port: 8090
     })
     expect(buildBasaltConfig(profile)).toEqual({
       version: 2,
       engine: { 'vram-reserve-mib': 8192, 'conversation-cache-mib': 8192 },
       models: [{
-        model: pack, alias: 'unbound', gpu: 0, kv: 'nvfp4', 'max-context': 524288, 'max-running': 8,
+        model: pack, alias: 'qwen4', gpu: 0, kv: 'nvfp4', 'max-context': 524288, 'max-running': 8,
         'ple-io': 'direct', vision: 'dynamic'
       }],
       server: { host: '127.0.0.1', port: 8090 }
@@ -55,16 +55,16 @@ describe('benchEngineArgs', () => {
 })
 
 describe('importBasaltConfig', () => {
-  it("reads the user's basalt_config.json, resolving the model path against the config folder", () => {
+  it("reads an existing basalt_config.json, resolving the model path against the config folder", () => {
     const raw = {
       version: 2,
       engine: { 'vram-reserve-mib': 8192, 'conversation-cache-mib': 8192 },
-      models: [{ model: 'unbound-basalt-1.4/Qwen4.basalt', alias: 'unbound', gpu: 0, kv: 'nvfp4', 'max-context': 524288, 'max-running': 8, 'ple-io': 'direct', vision: 'dynamic' }],
+      models: [{ model: 'models/Qwen4.basalt', alias: 'qwen4', gpu: 0, kv: 'nvfp4', 'max-context': 524288, 'max-running': 8, 'ple-io': 'direct', vision: 'dynamic' }],
       server: { host: '127.0.0.1', port: 8090 }
     }
-    const [p] = importBasaltConfig(raw, 'C:\\Apps\\basalt', ids, 'basalt_config')
+    const [p] = importBasaltConfig(raw, 'D:\\Tools\\basalt', ids, 'basalt_config')
     expect(p).toMatchObject({
-      name: 'basalt_config', model: resolve('C:\\Apps\\basalt', 'unbound-basalt-1.4/Qwen4.basalt'), alias: 'unbound', kv: 'nvfp4',
+      name: 'basalt_config', model: resolve('D:\\Tools\\basalt', 'models/Qwen4.basalt'), alias: 'qwen4', kv: 'nvfp4',
       maxContext: 524288, maxRunning: 8, vramReserveMib: 8192, conversationCacheMib: 8192, pleIo: 'direct', vision: 'dynamic',
       port: 8090, lan: false, extra: {}
     })
@@ -86,15 +86,15 @@ describe('importBasaltConfig', () => {
 })
 
 describe('starters and aliases', () => {
-  it('makes a full-speed and a gaming profile for a pack', () => {
-    const [full, gaming] = starterProfiles(pack, ids)
+  it('makes a full-speed and a shared-GPU profile for a pack', () => {
+    const [full, shared] = starterProfiles(pack, ids)
     expect(full).toMatchObject({ kv: 'nvfp4', maxContext: 524288, maxRunning: 8, vramReserveMib: 1024, pleIo: 'direct' })
-    expect(gaming).toMatchObject({ maxContext: 131072, maxRunning: 4, vramReserveMib: 12288 })
-    expect(full?.id).not.toBe(gaming?.id)
+    expect(shared).toMatchObject({ maxContext: 131072, maxRunning: 4, vramReserveMib: 12288 })
+    expect(full?.id).not.toBe(shared?.id)
   })
 
   it('derives an API-safe alias from a file name', () => {
-    expect(aliasFromModel(pack)).toBe('qwen4-35b-a3b-unbound-nvfp4-ple-q8_0')
+    expect(aliasFromModel(pack)).toBe('qwen4-35b-a3b-nvfp4-ple-q8_0')
     expect(aliasFromModel('C:\\x\\My Model (v2).basalt')).toBe('my-model-v2')
   })
 })

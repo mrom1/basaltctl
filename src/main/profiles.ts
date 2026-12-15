@@ -70,7 +70,7 @@ export function aliasFromModel(modelPath: string): string {
 /**
  * Two starting points for a pack: "Full speed" and "Shared GPU" (room left for other programs on
  * the GPU). Values come from benchmarks of the
- * Qwen4-35B-A3B Unbound pack on an RTX 5090 (docs/verified.md): the VRAM reserve barely changes
+ * Qwen4-35B-A3B pack on an RTX 5090 (docs/verified.md): the VRAM reserve barely changes
  * speed, nvfp4 KV is a little faster and half the memory, and 8 slots cost a lone request 5-10%.
  */
 export function starterProfiles(modelPath: string, newId: () => string): Profile[] {

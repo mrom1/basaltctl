@@ -95,7 +95,7 @@ export function ModelsPage(): React.JSX.Element {
                 <Button kind="ghost" onClick={() => window.api.openPath(p.path.replace(/[\\/][^\\/]+$/, ''))}>Open folder</Button>
                 {handAdded(p.path) ? <Button kind="ghost" title="The file stays on disk" onClick={() => window.api.removeModelFile(p.path)}>Remove from list</Button> : null}
                 <span className="repo-field">
-                  <TextInput mono placeholder="Hugging Face repo, e.g. nokeepai/Qwen4-35B-A3B-Unbound-Basalt" value={repo} onChange={(val) => setRepoEdit({ ...repoEdit, [p.path]: val })} />
+                  <TextInput mono placeholder="Hugging Face repo, e.g. jesdga/Qwen4-35B-A3B-Basalt" value={repo} onChange={(val) => setRepoEdit({ ...repoEdit, [p.path]: val })} />
                 </span>
                 {repo !== (p.repo ?? '') ? <Button kind="ghost" onClick={() => saveRepo(p.path, repo)}>Save repo</Button> : null}
                 {p.repo ? (

@@ -65,7 +65,7 @@ describe('diagnostics codes', () => {
 
   it('works only in the apps it names', () => {
     const code = makeCode(fields, key.privateJwk)
-    expect(() => parseCode(code, { ...opts, app: 'talira' })).toThrow(/for basaltctl, not for talira/)
+    expect(() => parseCode(code, { ...opts, app: 'otherapp' })).toThrow(/for basaltctl, not for otherapp/)
   })
 
   it('cannot even be made for an address outside axiom.co, plain http, or a non-ingest-looking token', () => {

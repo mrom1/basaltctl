@@ -27,7 +27,7 @@ describe('model suggestions from Basalt\'s README', () => {
 
 describe('setup paths', () => {
   it('installs Basalt beside the app folder by default', () => {
-    expect(defaultInstallDir('C:\\Apps\\basaltctl')).toBe(join('C:\\Apps', 'basalt'))
+    expect(defaultInstallDir('D:\\Tools\\basaltctl')).toBe(join('D:\\Tools', 'basalt'))
   })
 })
 

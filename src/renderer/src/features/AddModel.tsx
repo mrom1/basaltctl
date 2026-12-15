@@ -86,7 +86,7 @@ export function AddModel({ onClose, onAdded, onStarted, initialLink }: { onClose
   return (
     <Section label="Add a model from Hugging Face" aside={<Button kind="ghost" onClick={onClose}>Close</Button>}>
       <p className="lede">
-        Paste the link of a repository with .basalt packs, e.g. <span className="mono">https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt</span>, or a link to one
+        Paste the link of a repository with .basalt packs, e.g. <span className="mono">https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt</span>, or a link to one
         file in it. Repositories with only GGUF files need converting with Basalt's tools/convert first.
       </p>
       <div className="row">

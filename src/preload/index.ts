@@ -31,6 +31,7 @@ const api: Api = {
   serverStop: () => invoke(Channels.serverStop),
   serverRestart: () => invoke(Channels.serverRestart),
   serverStopExternal: () => invoke(Channels.serverStopExternal),
+  serverResume: () => invoke(Channels.serverResume),
   serverLog: () => invoke(Channels.serverGetLog),
   serverRuns: () => invoke(Channels.serverRuns),
   setViewBounds: (bounds) => ipcRenderer.send(Channels.viewBounds, bounds),
