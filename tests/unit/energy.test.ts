@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hourKey, mergeHours, summarize, totalsDelta } from '../../src/main/energy'
+import { EnergyMeter, hourKey, mergeHours, summarize, totalsDelta } from '../../src/main/energy'
 import type { EnergyHour } from '../../src/shared/settings'
 
 const h = (hour: string, gpuWh: number, outputTokens = 0, promptTokens = 0): EnergyHour => ({ hour, gpuWh, restWh: 0, seconds: 3600, promptTokens, outputTokens, requests: 0 })
@@ -29,10 +29,38 @@ describe('energy', () => {
     expect(s.whPerMillion).toBeCloseTo(1000) // 2 kWh over 2M output tokens
   })
 
-  it('takes the first totals reading as the baseline and survives a counter reset', () => {
+  it('takes the first totals reading as the baseline, and a smaller one as a new baseline (never adds lifetime totals)', () => {
     const a = { requests: 10, prompt: 500, written: 1000 }
     expect(totalsDelta(null, a)).toEqual({ requests: 0, prompt: 0, written: 0 })
     expect(totalsDelta(a, { requests: 12, prompt: 600, written: 1500 })).toEqual({ requests: 2, prompt: 100, written: 500 })
-    expect(totalsDelta(a, { requests: 1, prompt: 20, written: 40 })).toEqual({ requests: 1, prompt: 20, written: 40 })
+    expect(totalsDelta(a, { requests: 1, prompt: 20, written: 40 })).toEqual({ requests: 0, prompt: 0, written: 0 })
+  })
+
+  it('counts another profile on the same port from its own baseline', async () => {
+    const totals: Record<string, { requests: number; prompt: number; written: number }> = {
+      full: { requests: 100, prompt: 1_000_000, written: 200_000 },
+      light: { requests: 5000, prompt: 90_000_000, written: 9_000_000 }
+    }
+    let profile = 'full'
+    const saved: EnergyHour[] = []
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => ({ json: async () => ({ totals: totals[profile] }) })) as unknown as typeof fetch
+    try {
+      const meter = new EnergyMeter({
+        getSettings: () => ({ energy: { restWatts: 0 }, energyHours: [] }) as never,
+        saveHours: async (h) => void saved.push(...h),
+        running: () => ({ port: 8090, apiKey: null, gpu: 0, source: `${profile}@8090` })
+      })
+      await meter.dispose() // first reading: the baseline
+      totals.full = { requests: 101, prompt: 1_001_000, written: 200_500 }
+      profile = 'light'
+      await meter.dispose() // another profile, same port: a new baseline, nothing counted
+      totals.light = { requests: 5001, prompt: 90_000_400, written: 9_000_100 }
+      await meter.dispose()
+      const written = saved.reduce((s, x) => s + x.outputTokens, 0)
+      expect(written).toBe(100)
+    } finally {
+      globalThis.fetch = realFetch
+    }
   })
 })

@@ -82,18 +82,24 @@ interface Totals {
   written: number
 }
 
-/** Change since the last reading; a smaller number means the counters were reset. */
+/**
+ * Change since the last reading. Basalt keeps lifetime totals per config, so a smaller number is not a fresh
+ * count to add whole (that booked a profile's lifetime tokens at once): it becomes the new baseline.
+ */
 export function totalsDelta(prev: Totals | null, cur: Totals): Totals {
   if (!prev) return { requests: 0, prompt: 0, written: 0 }
-  const d = (a: number, b: number): number => (b >= a ? b - a : b)
+  const d = (a: number, b: number): number => (b >= a ? b - a : 0)
   return { requests: d(prev.requests, cur.requests), prompt: d(prev.prompt, cur.prompt), written: d(prev.written, cur.written) }
 }
 
 export interface MeterDeps {
   getSettings(): Settings
   saveHours(hours: EnergyHour[]): Promise<void>
-  /** The running server's port, API key and GPU, or null when Basalt is not running. */
-  running(): { port: number; apiKey: string | null; gpu: number } | null
+  /**
+   * The running server's port, API key and GPU, or null when Basalt is not running. `source` names what
+   * serves (profile and port): its totals are counted from a new baseline whenever it changes.
+   */
+  running(): { port: number; apiKey: string | null; gpu: number; source: string } | null
 }
 
 /**
@@ -105,7 +111,7 @@ export class EnergyMeter {
   private pending: EnergyHour[] = []
   private lastSampleAt: number | null = null
   private lastTotals: Totals | null = null
-  private lastPort: number | null = null
+  private lastSource: string | null = null
   private liveWatts: number | null = null
   private timers: NodeJS.Timeout[] = []
 
@@ -163,12 +169,13 @@ export class EnergyMeter {
     const run = this.deps.running()
     if (!run) {
       this.lastTotals = null
-      this.lastPort = null
+      this.lastSource = null
       return
     }
-    if (run.port !== this.lastPort) {
+    // Another profile (each has its own lifetime totals), even on the same port: a new baseline.
+    if (run.source !== this.lastSource) {
       this.lastTotals = null
-      this.lastPort = run.port
+      this.lastSource = run.source
     }
     try {
       const res = await fetch(`http://127.0.0.1:${run.port}/metrics`, {

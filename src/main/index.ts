@@ -164,7 +164,7 @@ if (!app.requestSingleInstanceLock()) {
         const s = server.getState()
         if (s.status !== 'ready' && s.status !== 'starting' && s.status !== 'external') return null
         const profile = store.get().profiles.find((p) => p.id === s.profileId)
-        return s.port === null ? null : { port: s.port, apiKey: s.apiKey, gpu: profile?.gpu ?? 0 }
+        return s.port === null ? null : { port: s.port, apiKey: s.apiKey, gpu: profile?.gpu ?? 0, source: `${s.status === 'external' ? 'external' : s.profileId}@${s.port}` }
       }
     })
 
