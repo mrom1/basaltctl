@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, shell } from 'electron'
-import { PRODUCT_NAME } from '@shared/branding'
+import { app, BrowserWindow, shell } from 'electron'
+import { APP_ID, PRODUCT_NAME } from '@shared/branding'
 import { appIconPath } from './tray'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -40,6 +40,13 @@ export function createMainWindow(devUrl: string | undefined, show = true): Brows
       spellcheck: false
     }
   })
+
+  // With the app's own app id (index.ts), Windows takes the taskbar button's icon from the program file, which in
+  // a dev run is electron.exe, not from the window icon. Naming the icon for the taskbar fixes that; the
+  // packaged exe carries Basalt's icon itself.
+  if (process.platform === 'win32' && !app.isPackaged) {
+    window.setAppDetails({ appId: APP_ID, appIconPath: appIconPath(), appIconIndex: 0, relaunchDisplayName: PRODUCT_NAME })
+  }
 
   // Started with Windows (--hidden): stay in the tray until opened.
   if (offscreen) window.once('ready-to-show', () => window.showInactive())
