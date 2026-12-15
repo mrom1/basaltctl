@@ -63,8 +63,25 @@ export class MakeRoomWatcher {
     return { ...this.state }
   }
 
-  /** One check; public so tests can step it. */
+  /**
+   * One check; public so tests can step it. Checks never overlap: listing the processes and stopping or
+   * switching Basalt can take longer than the 10 s between checks, and two at once acted twice.
+   */
   async tick(): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    try {
+      await this.check()
+    } finally {
+      this.busy = false
+    }
+  }
+
+  private busy = false
+  /** What the handoff left the server as: restored only if it is still that when the program closes. */
+  private left: { status: 'stopped' } | { status: 'running'; profileId: string } | null = null
+
+  private async check(): Promise<void> {
     const m = this.getSettings().makeRoom
     if (!m.enabled || m.processes.length === 0) {
       if (this.state.detected || this.state.active) this.set({ detected: null, active: false })
@@ -87,13 +104,20 @@ export class MakeRoomWatcher {
       this.set({ detected: program, active: false })
       return
     }
-    this.restoreProfileId = s.profileId
     if (m.action === 'profile' && m.profileId && m.profileId !== s.profileId) {
+      this.restoreProfileId = s.profileId
+      this.left = { status: 'running', profileId: m.profileId }
       this.notify(HANDOFF, `${program} started: Basalt switched to the lighter profile.`)
       await this.server.start(m.profileId, `${HANDOFF}: ${program} started`)
     } else if (m.action === 'stop') {
+      this.restoreProfileId = s.profileId
+      this.left = { status: 'stopped' }
       this.notify(HANDOFF, `${program} started: Basalt stopped to free the GPU.`)
       await this.server.stop(`${HANDOFF}: ${program} started`)
+    } else {
+      // The lighter profile already runs, or none is chosen: nothing to do now, so nothing to undo later.
+      this.set({ detected: program, active: false })
+      return
     }
     this.set({ detected: program, active: true })
   }
@@ -101,12 +125,18 @@ export class MakeRoomWatcher {
   private async onEnded(program: string): Promise<void> {
     const restore = this.restoreProfileId
     const wasActive = this.state.active
+    const left = this.left
     this.restoreProfileId = null
+    this.left = null
     this.set({ detected: null, active: false })
-    if (wasActive && restore) {
-      this.notify(HANDOFF, `${program} closed: starting your profile again.`)
-      await this.server.start(restore, `${program} closed`)
-    }
+    if (!wasActive || !restore) return
+    // Someone changed Basalt while the program ran (started another profile, stopped it): leave it so.
+    const s = this.server.getState()
+    const running = s.status === 'ready' || s.status === 'starting'
+    const untouched = left?.status === 'stopped' ? !running : left?.status === 'running' && running && s.profileId === left.profileId
+    if (!untouched) return
+    this.notify(HANDOFF, `${program} closed: starting your profile again.`)
+    await this.server.start(restore, `${program} closed`)
   }
 
   private set(state: MakeRoomState): void {
