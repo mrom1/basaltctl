@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, homedir, release, totalmem, version as osVersion } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, net, Notification } from 'electron'
 import { APP_ID } from '@shared/branding'
 import { Channels, EventChannels, type GpuSample, type LogLine, type ServerState } from '@shared/ipc'
@@ -14,7 +14,7 @@ import { MakeRoomWatcher } from './makeRoom'
 import { GpuSampler } from './gpu'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
-import { checkAppUpdate, cleanupAfterUpdate } from './selfUpdate'
+import { checkAppUpdate, cleanupAfterUpdate, portableExe, updatedFrom } from './selfUpdate'
 import { ServerManager } from './server'
 import { SettingsStore } from './settingsStore'
 import { AppTray, attachCloseToTray } from './tray'
@@ -213,7 +213,19 @@ if (!app.requestSingleInstanceLock()) {
     if (resume && s.profiles.some((p) => p.id === resume)) void server.start(resume, 'back after updating basaltctl')
     else if (s.app.autoStart && s.activeProfileId) void server.start(s.activeProfileId, 'started with basaltctl')
 
-    void cleanupAfterUpdate()
+    // After an update that gave the exe the new release's name, "start with Windows" still points at the
+    // old name: it moves over.
+    const previousExe = updatedFrom(process.argv)
+    const newExe = portableExe()
+    if (previousExe && newExe && previousExe.toLowerCase() !== newExe.toLowerCase()) {
+      log.info('app.renamed', 'The update gave the exe the new version\'s name', { from: basename(previousExe), to: basename(newExe) })
+      const before = { path: previousExe, args: ['--hidden'] }
+      if (app.getLoginItemSettings(before).openAtLogin) {
+        app.setLoginItemSettings({ ...before, openAtLogin: false })
+        app.setLoginItemSettings({ openAtLogin: true, path: newExe, args: ['--hidden'] })
+      }
+    }
+    void cleanupAfterUpdate(previousExe)
     if (s.app.checkAppUpdates) {
       setTimeout(() => {
         void checkAppUpdate(app.getVersion(), store.get().app.previewUpdates).then((u) => {

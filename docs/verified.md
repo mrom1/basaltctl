@@ -18,7 +18,7 @@ x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 Io
   ~19 s.
 - **Pages:** `/` (console with Requests/Slots/Hardware/Logs tabs, `#tab=req|slots|hw|logs`), `/api-monitor`
   (request inspector). Chat is a panel opened from the top bar. Pricing ("what these tokens would cost at API
-  prices") is in the `…` menu.
+  prices") is in the `â€¦` menu.
 - **JSON endpoints:** `/v1/status`, `/metrics` (JSON; Prometheus with `?format=prometheus`), `/slots`,
   `/v1/models`, `/api/state/stream` (SSE), `/api/logs/stream` (SSE).
 - **Energy:** Basalt exposes GPU power only live (`/metrics` `history.gpus[].power`, 60 s) and as
@@ -32,13 +32,13 @@ x64 release), RTX 5090 32 GB, 64 GB RAM, driver 617.42, CUDA 13.2, Windows 10 Io
 
 | Settings | conv | struct | prose | pp16384 |
 |---|---:|---:|---:|---:|
-| reserve 8192, int8, ple direct | 462 | 1108 | 358 | 27.4k ± 10k |
-| reserve 1024, int8, ple direct | 468 | 1115 | 359 | 27.0k ± 10k |
+| reserve 8192, int8, ple direct | 462 | 1108 | 358 | 27.4k Â± 10k |
+| reserve 1024, int8, ple direct | 468 | 1115 | 359 | 27.0k Â± 10k |
 | reserve 1024, int8, ple ram | 487 | 1113 | 380 | 33.9k |
 | reserve 1024, nvfp4, ple ram | 514 | 1122 | 391 | 34.2k |
 
-Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 → ~300–368 tok/s, 2 → 589 aggregate,
-4 → 923, 8 → 1,217. One slot: 330–386 for a single request. A game sharing the GPU dropped one request to ~130.
+Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 â†’ ~300â€“368 tok/s, 2 â†’ 589 aggregate,
+4 â†’ 923, 8 â†’ 1,217. One slot: 330â€“386 for a single request. A game sharing the GPU dropped one request to ~130.
 
 - `ple-io ram` locks 20.3 GiB of RAM for this pack (`placed n-gram table 20.3GiB`).
 - 512k context with nvfp4 and 8 slots: KV ceiling 16.7 GiB, about 2.48M tokens across slots.
@@ -47,7 +47,7 @@ Through the server (8 slots, nvfp4, ple ram, 1000-token replies): 1 → ~300–3
 
 - Electron 45's npm package has no install script; the binary comes from `node node_modules/electron/install.js`
   (npm 11 does not run it automatically here).
-- electron-builder needs an icon of at least 256×256; `resources/icon.png` is Basalt's SVG mark rendered at 512.
+- electron-builder needs an icon of at least 256Ã—256; `resources/icon.png` is Basalt's SVG mark rendered at 512.
 - The portable exe runs from `%TEMP%\<random>\basaltctl.exe`; `PORTABLE_EXECUTABLE_DIR` names the real folder.
   Checked: settings were read from next to the exe.
 - Files read at run time (the tray icon) must be listed in `electron-builder.yml` `files`; `out/**` alone missed it.
@@ -62,9 +62,9 @@ and prints exceptions. Screen captures of the desktop are not used: they would c
 whatever the user is doing.
 
 - **Import:** the user's `basalt_config.json` became one profile with every value carried over.
-- **Start → ready:** ~16 s for the Unbound Q8 pack; `/health` `loaded` flips once weights are in.
-- **UTF-8:** Basalt's console printed `slots 8 Ã— up to` through a pipe until `PYTHONUTF8=1` and
-  `PYTHONIOENCODING=utf-8` were set for the child; now `slots 8 × up to`.
+- **Start â†’ ready:** ~16 s for the Unbound Q8 pack; `/health` `loaded` flips once weights are in.
+- **UTF-8:** Basalt's console printed `slots 8 Ãƒâ€” up to` through a pipe until `PYTHONUTF8=1` and
+  `PYTHONIOENCODING=utf-8` were set for the child; now `slots 8 Ã— up to`.
 - **Embedded page:** Basalt's console loads in the `WebContentsView` at the page area's bounds.
 - **Test request:** streamed, first token 504-587 ms, 187-238 tok/s for a 28-token reply (a game ran on the GPU).
 - **Stop:** `taskkill /T /F` on `basalt.exe` ends the Python server and the engine; VRAM returns.
@@ -99,7 +99,7 @@ whatever the user is doing.
 - A GGUF-only repository (e.g. `bartowski/Qwen_Qwen3-0.6B-GGUF`) is refused with an explanation.
 - Real download into a scratch folder: 8 connections reached 31 MB/s (the line's ~250 Mbit/s); pause and resume
   twice kept 212 MB then 331 MB, each resume continuing at the recorded byte.
-- Downloads list (v0.1.1): started a 32 GB pack, switched Models → Energy → Models: the row showed live progress
+- Downloads list (v0.1.1): started a 32 GB pack, switched Models â†’ Energy â†’ Models: the row showed live progress
   (30 MB/s). Paused at 307 MiB; the paused row stayed after another page change; Resume continued from there;
   Discard deleted the partial file and the record. Killing the app mid-download and starting it again showed
   the download as paused (25 MiB) with Resume and Discard.
@@ -111,8 +111,8 @@ whatever the user is doing.
 
 ## Rename to basaltctl (2026-12-14)
 
-The packaged build, started with `--hidden` (no window), carried over the real installation: `BasaltDeck.json` →
-`basaltctl.json` next to the exe, and `<basalt>\basaltdeck` → `<basalt>\basaltctl` with the profile config and
+The packaged build, started with `--hidden` (no window), carried over the real installation: `BasaltDeck.json` â†’
+`basaltctl.json` next to the exe, and `<basalt>\basaltdeck` â†’ `<basalt>\basaltctl` with the profile config and
 its `.totals.json`. Electron's own folder is named after `productName` (`%APPDATA%\basaltctl`); the old
 `%APPDATA%\BasaltDeck` held only Chromium caches and was deleted.
 
@@ -120,7 +120,7 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
 
 - **What basalt.exe loads:** its import strings name `cublas64_13.dll`, `cublasLt64_13.dll`, `nvcuda.dll` (the
   driver), `nvcudart_hybrid64.dll` and the MSVC runtime (`msvcp140.dll`, `vcruntime140(_1).dll`,
-  `msvcp140_atomic_wait.dll`) — not `cudart64_13.dll`: the CUDA runtime is linked in. `nvcudart_hybrid64.dll` is on
+  `msvcp140_atomic_wait.dll`) â€” not `cudart64_13.dll`: the CUDA runtime is linked in. `nvcudart_hybrid64.dll` is on
   no path on this PC and Basalt runs, so it is optional. The check therefore asks for cuBLAS only.
 - **cuBLAS without the toolkit:** PyPI's `nvidia-cublas` 13.11.0.59 (365 MB) and `nvidia-cuda-runtime` 13.5.76
   (3 MB) have `win_amd64` wheels holding `nvidia/cu13/bin/x86_64/cublas64_13.dll`, `cublasLt64_13.dll` and
@@ -151,7 +151,7 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
   ends every child when the launcher exits, which is exactly when the helper starts working. Run by hand, the same
   script swapped and relaunched correctly. Created through WMI (`Win32_Process.Create`), the helper is a child of
   the WMI service, outside the job, and it worked.
-- GitHub release assets carry `digest: "sha256:…"`; the app checks downloads of itself and of Basalt against it.
+- GitHub release assets carry `digest: "sha256:â€¦"`; the app checks downloads of itself and of Basalt against it.
 - End to end against a local stand-in for the GitHub API (`BASALTCTL_UPDATE_API`) serving a real v0.1.1 build:
   v0.1.0 found it, downloaded and verified it, restarted, and v0.1.1 came up from the same path with the same
   arguments (its DevTools port answered); the old exe and the helper's files were gone.
@@ -193,7 +193,7 @@ its `.totals.json`. Electron's own folder is named after `productName` (`%APPDAT
 Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test ports 18190/18191:
 
 - A Node server listening on 127.0.0.1:18190: the start failed at once with "Port 18190 is in use by node.exe
-  (pid …, started by powershell.exe). Stop that program, or use port 18191 instead." in the banner and the console
+  (pid â€¦, started by powershell.exe). Stop that program, or use port 18191 instead." in the banner and the console
   (which used to stay empty), and as a previous run. "Use port 18191 and start" saved the port and started.
 - A server answering `/health` like Basalt on 18191: the start failed naming it; a few seconds later the status
   became "Running outside basaltctl" and the reason stayed (it used to vanish at that moment).
@@ -201,10 +201,10 @@ Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test por
 ## Diagnostics (2026-12-14, Axiom free plan, EU)
 
 - Ingest: `POST https://eu-central-1.aws.edge.axiom.co/v1/ingest/<dataset>?timestamp-field=_time` with
-  `Content-Type: application/x-ndjson` and `Content-Encoding: gzip` answers 200 `{"ingested":2,"failed":0,…}`.
+  `Content-Type: application/x-ndjson` and `Content-Encoding: gzip` answers 200 `{"ingested":2,"failed":0,â€¦}`.
   A Basic token for one dataset can ingest but gets 403 on both query endpoints.
 - Query: `POST https://api.axiom.co/v1/datasets/_apl?format=tabular|legacy` works; the EU edge
-  `…/v1/query/_apl` answered 400. An "advanced" token with every dataset action ticked can also ingest (its
+  `â€¦/v1/query/_apl` answered 400. An "advanced" token with every dataset action ticked can also ingest (its
   "create" action), but not manage tokens or monitors.
 - Free plan (Axiom's limits page): 3 datasets, 256 fields per dataset, 30 days retention, 500 GB/month loading.
 - In the app (off-screen instance, test dataset): a code whose address was changed to another host was refused
@@ -221,3 +221,15 @@ Off-screen instance, a stand-in `basalt.exe` (a copy of whoami.exe) and test por
 - **basalt-bench from the app:** not run, because a game was running on the GPU during the session; the table
   parser is unit-tested against the real output format, and `basalt-bench` itself was run by hand earlier.
 - Start with Windows (`setLoginItemSettings`) and Windows notifications: wired up, not observed.
+
+## Self-update renames a release-named exe (2026-12-15)
+
+The swap script from `src/main/selfUpdate.ts`, run on two copies of a small test program that records its
+arguments, in a folder with a space in its name:
+
+- `basaltctl-0.1.0-portable.exe` plus `.new` and `.new.json` (version 0.2.1): afterwards only
+  `basaltctl-0.2.1-portable.exe` existed, started with the profile to resume and
+  `--updated-from=<old path>` (the space intact); `.old`, `.new`, `.new.json`, the argument file and the
+  script itself were gone.
+- With a file of the new name already there, that file stayed untouched and the update kept the old name.
+- The tray menu was rebuilt on every server state change (each load percent); it now changes only with what it shows.

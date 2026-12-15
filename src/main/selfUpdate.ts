@@ -1,4 +1,4 @@
-import { access, open, rm, stat, writeFile } from 'node:fs/promises'
+import { access, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { GITHUB_REPO } from '@shared/branding'
@@ -121,24 +121,45 @@ export async function downloadAppUpdate(release: AppRelease, report: Report): Pr
     await rm(target, { force: true })
     throw new Error(`The downloaded update was deleted: ${(error as Error).message}.`)
   }
+  // The swap needs the version for the new file name (updatedExePath).
+  await writeFile(`${target}.json`, JSON.stringify({ version: release.version }), 'utf8')
   report(`basaltctl ${release.version} is ready; restart to use it`, 1)
 }
 
-/** The helper's script: wait for the launcher to exit, swap the exe (restoring the old one on failure), start it. */
-export const SWAP_SCRIPT = `param([int]$LauncherPid, [string]$Exe, [string]$ArgsFile)
+const RELEASE_NAME = /^basaltctl-\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?-portable\.exe$/i
+
+/**
+ * Where the updated exe goes. An exe still named like a release download (basaltctl-0.1.0-portable.exe) takes
+ * the new release's name, so the name does not claim the old version; any other name (basaltctl.exe, one the
+ * user chose) stays.
+ */
+export function updatedExePath(exe: string, version: string): string {
+  return RELEASE_NAME.test(basename(exe)) ? join(dirname(exe), `basaltctl-${version}-portable.exe`) : exe
+}
+
+/**
+ * The helper's script: wait for the launcher to exit, swap the exe (restoring the old one on failure), start
+ * it. $Target is where the new exe goes: the same path, or the new release name beside it (kept when that
+ * name is taken by another file).
+ */
+export const SWAP_SCRIPT = `param([int]$LauncherPid, [string]$Exe, [string]$Target, [string]$ArgsFile)
 $ErrorActionPreference = 'Stop'
 $new = "$Exe.new"; $old = "$Exe.old"
+if (-not $Target -or ($Target -ne $Exe -and (Test-Path -LiteralPath $Target))) { $Target = $Exe }
 try { Wait-Process -Id $LauncherPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
 $moved = $false
 for ($i = 0; $i -lt 60 -and -not $moved; $i++) {
   try { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }; Move-Item -LiteralPath $Exe -Destination $old; $moved = $true } catch { Start-Sleep -Milliseconds 500 }
 }
+$run = $Exe
 if ($moved) {
-  try { Move-Item -LiteralPath $new -Destination $Exe } catch { Move-Item -LiteralPath $old -Destination $Exe }
+  try { Move-Item -LiteralPath $new -Destination $Target; $run = $Target } catch { Move-Item -LiteralPath $old -Destination $Exe }
 }
 $argList = @(Get-Content -LiteralPath $ArgsFile -Encoding UTF8 | Where-Object { $_ -ne '' })
+if ($run -ne $Exe) { $from = "--updated-from=$Exe"; if ($from -match '\\s') { $from = '"' + $from + '"' }; $argList += $from }
+Remove-Item -LiteralPath "$new.json" -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $ArgsFile -Force -ErrorAction SilentlyContinue
-if ($argList.Count) { Start-Process -FilePath $Exe -ArgumentList $argList } else { Start-Process -FilePath $Exe }
+if ($argList.Count) { Start-Process -FilePath $run -ArgumentList $argList } else { Start-Process -FilePath $run }
 Start-Sleep -Seconds 10
 Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
@@ -152,6 +173,8 @@ export async function scheduleSwap(args: string[]): Promise<void> {
   const exe = portableExe()
   if (!exe) throw new Error('Only the portable exe can update itself.')
   await access(pendingPath(exe))
+  const version = await readFile(`${pendingPath(exe)}.json`, 'utf8').then((t) => (JSON.parse(t) as { version?: string }).version ?? null, () => null)
+  const target = version ? updatedExePath(exe, version) : exe
   const stamp = Date.now()
   const script = join(tmpdir(), `basaltctl-update-${stamp}.ps1`)
   const argsFile = join(tmpdir(), `basaltctl-update-${stamp}.args`)
@@ -159,7 +182,7 @@ export async function scheduleSwap(args: string[]): Promise<void> {
   // One argument per line, quoted when needed, so paths with spaces survive.
   await writeFile(argsFile, args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join('\r\n'), 'utf8')
   // The portable exe's launcher is this process's parent; it exits after the app and holds the file until then.
-  const helper = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}" -LauncherPid ${process.ppid} -Exe "${exe}" -ArgsFile "${argsFile}"`
+  const helper = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}" -LauncherPid ${process.ppid} -Exe "${exe}" -Target "${target}" -ArgsFile "${argsFile}"`
   // The launcher runs the app in a job object that ends every child process when it exits: a helper spawned
   // from here was killed exactly when it should have started swapping. Created through WMI, the helper is
   // a child of the WMI service instead, outside that job. The command line travels in an environment
@@ -172,15 +195,24 @@ export async function scheduleSwap(args: string[]): Promise<void> {
   if (r.stdout.trim() !== '0') throw new Error(`Could not start the update helper (WMI returned ${r.stdout.trim() || r.stderr.trim() || r.code}).`)
 }
 
-/** Removes what an earlier update left: the replaced exe (the helper usually deletes it). */
-export async function cleanupAfterUpdate(): Promise<void> {
+/**
+ * Removes what an earlier update left: the replaced exe (the helper usually deletes it). After an update that
+ * renamed the exe, `previousExe` is the old path, whose leftover goes too.
+ */
+export async function cleanupAfterUpdate(previousExe: string | null): Promise<void> {
   const exe = portableExe()
-  if (exe) await rm(`${exe}.old`, { force: true }).catch(() => {})
+  for (const path of new Set([exe, previousExe].filter((p): p is string => !!p))) await rm(`${path}.old`, { force: true }).catch(() => {})
+}
+
+/** The old exe path when this start follows an update that renamed the exe (--updated-from). */
+export function updatedFrom(argv: string[]): string | null {
+  const from = argv.find((a) => a.startsWith('--updated-from='))?.slice('--updated-from='.length).replace(/^"|"$/g, '')
+  return from || null
 }
 
 /** The arguments to restart with: the user's own (settings, user data, offscreen), plus a profile to resume. */
 export function relaunchArgs(argv: string[], resumeProfileId: string | null): string[] {
-  const keep = argv.slice(1).filter((a) => a.startsWith('--') && !a.startsWith('--resume-profile=') && !a.startsWith('--type='))
+  const keep = argv.slice(1).filter((a) => a.startsWith('--') && !a.startsWith('--resume-profile=') && !a.startsWith('--type=') && !a.startsWith('--updated-from='))
   return resumeProfileId ? [...keep, `--resume-profile=${resumeProfileId}`] : keep
 }
 

@@ -23,6 +23,7 @@ export interface TrayActions {
 /** The notification-area icon: status at a glance, start/stop, and the way back to the window. */
 export class AppTray {
   private tray: Tray
+  private menuKey = ''
 
   constructor(private readonly actions: TrayActions) {
     // The .ico holds 16-256 px; Windows picks the tray's size itself, sharper than a resized PNG.
@@ -35,6 +36,12 @@ export class AppTray {
     const running = state.status === 'ready' || state.status === 'starting'
     const profile = this.actions.activeProfileName()
     this.tray.setToolTip(`${PRODUCT_NAME} · Basalt ${LABEL[state.status]}${state.profileName ? ` · ${state.profileName}` : ''}`)
+    // The state changes every second while a model loads. Replacing the menu while it is open leaves the
+    // open one dead (it stops reacting, or ends up behind the taskbar), so it is only replaced when what
+    // it shows changes.
+    const key = JSON.stringify([state.status, running, profile])
+    if (key === this.menuKey) return
+    this.menuKey = key
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: `Basalt ${LABEL[state.status]}`, enabled: false },

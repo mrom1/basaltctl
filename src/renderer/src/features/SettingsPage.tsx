@@ -1,10 +1,46 @@
 import { useEffect, useState } from 'react'
 import type { AppInfo, BasaltInstall, SystemInfo } from '@shared/ipc'
-import { Button, Copyable, Field, Section, Select, Toggle } from '../components/ui'
+import { Button, Field, Section, Select, Toggle } from '../components/ui'
 import { HANDOFF } from '@shared/branding'
 import { DiagnosticsSection } from '../components/DiagnosticsSection'
 import { ProgramPicker } from '../components/ProgramPicker'
 import { useApp } from '../store'
+
+/**
+ * The password other devices need when a profile lets them in. Masked, and it says whether any profile
+ * uses it: on this PC alone it does nothing.
+ */
+function NetworkKey(): React.JSX.Element | null {
+  const settings = useApp((s) => s.settings)
+  const [shown, setShown] = useState(false)
+  if (!settings) return null
+  const users = settings.profiles.filter((p) => p.lan).map((p) => p.name)
+  const key = settings.lanKey
+  return (
+    <Section label="Network access">
+      <p className="lede">
+        Basalt is reachable only from this PC, unless a profile has "Allow other devices on the network" on. Then other devices (a laptop, a phone) must
+        send this key as their API key, and Basalt refuses requests without it. Clients shows the address and settings to use there.
+      </p>
+      <div className={`note ${users.length ? 'ok' : 'muted'}`} style={{ marginTop: 0, marginBottom: 12 }}>
+        {users.length ? `Used by: ${users.join(', ')}.` : 'Not used: no profile allows other devices, so nothing needs this key.'}
+      </div>
+      {key ? (
+        <div className="row wrap">
+          <span className="mono">{shown ? key : `${key.slice(0, 5)}${'•'.repeat(16)}`}</span>
+          <Button kind="ghost" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</Button>
+          <Button kind="ghost" onClick={() => window.api.copy(key)}>Copy</Button>
+          <Button kind="ghost" title="Devices using the old key need the new one; a running profile uses it from its next start" onClick={() => window.api.regenerateLanKey()}>New key</Button>
+        </div>
+      ) : (
+        <div className="row">
+          <span className="muted small">No key yet; one is created when a profile turns network access on.</span>
+          <Button kind="ghost" onClick={() => window.api.regenerateLanKey()}>Create key</Button>
+        </div>
+      )}
+    </Section>
+  )
+}
 
 export function SettingsPage({ install, info, onReport }: { install: BasaltInstall | null; info: AppInfo; onReport: () => void }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
@@ -69,14 +105,8 @@ export function SettingsPage({ install, info, onReport }: { install: BasaltInsta
         </div>
       </Section>
 
-      <Section label="Network access">
-        <p className="lede">Profiles with "Allow other devices on the network" listen on all interfaces and require this key (Basalt refuses network access without one). It is passed to Basalt from a file, so it does not show in the process list.</p>
-        {settings.lanKey ? <Copyable text={settings.lanKey} /> : <div className="muted small">No key yet; one is created when a profile turns network access on.</div>}
-        <div className="row">
-          <Button kind="ghost" onClick={() => window.api.regenerateLanKey()}>{settings.lanKey ? 'New key' : 'Create key'}</Button>
-          {settings.lanKey ? <span className="muted small">A new key takes effect on the next start; clients need the new one.</span> : null}
-        </div>
-      </Section>
+      <NetworkKey />
+
 
       <DiagnosticsSection onReport={onReport} />
 

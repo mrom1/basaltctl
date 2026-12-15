@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseRunningPrograms } from '../../src/main/gpu'
-import { compareAppVersions, relaunchArgs, toAppReleases } from '../../src/main/selfUpdate'
+import { compareAppVersions, relaunchArgs, toAppReleases, updatedExePath, updatedFrom } from '../../src/main/selfUpdate'
 
 const release = (tag: string, extra: object = {}): never =>
   ({
@@ -44,6 +44,21 @@ describe('basaltctl releases', () => {
     const argv = ['C:\\Temp\\x\\basaltctl.exe', '--settings=D:\\s.json', '--offscreen', '--resume-profile=old', 'stray', '--type=renderer']
     expect(relaunchArgs(argv, 'p1')).toEqual(['--settings=D:\\s.json', '--offscreen', '--resume-profile=p1'])
     expect(relaunchArgs(argv, null)).toEqual(['--settings=D:\\s.json', '--offscreen'])
+    expect(relaunchArgs(['exe', '--updated-from=C:\\a.exe', '--hidden'], null)).toEqual(['--hidden'])
+  })
+
+  it('gives an exe named like a release download the new release\'s name, and keeps any other name', () => {
+    expect(updatedExePath('C:\\Apps\\basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('C:\\Apps\\basaltctl-0.2.0-portable.exe')
+    expect(updatedExePath('C:\\Apps\\basaltctl-0.2.0-preview.1-portable.exe', '0.2.0')).toBe('C:\\Apps\\basaltctl-0.2.0-portable.exe')
+    expect(updatedExePath('C:\\Apps\\basaltctl.exe', '0.2.0')).toBe('C:\\Apps\\basaltctl.exe')
+    expect(updatedExePath('C:\\Apps\\my basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('C:\\Apps\\my basaltctl-0.1.0-portable.exe')
+    expect(updatedExePath('C:\\Apps\\basaltctl-0.1.0-portable (1).exe', '0.2.0')).toBe('C:\\Apps\\basaltctl-0.1.0-portable (1).exe')
+  })
+
+  it('reads the old path after an update that renamed the exe', () => {
+    expect(updatedFrom(['exe', '--hidden', '--updated-from=C:\\Apps\\basaltctl-0.1.0-portable.exe'])).toBe('C:\\Apps\\basaltctl-0.1.0-portable.exe')
+    expect(updatedFrom(['exe', '"--updated-from=C:\\My Apps\\x.exe"'.replace(/^"|"$/g, '')])).toBe('C:\\My Apps\\x.exe')
+    expect(updatedFrom(['exe'])).toBeNull()
   })
 })
 
