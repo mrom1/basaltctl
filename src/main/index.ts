@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, homedir, release, totalmem, version as osVersion } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, net, Notification } from 'electron'
-import { APP_ID } from '@shared/branding'
+import { APP_ID, DEV_APP_ID } from '@shared/branding'
 import { Channels, EventChannels, type GpuSample, type LogLine, type ServerState } from '@shared/ipc'
 import { inspectBasalt } from './basalt'
 import { Diagnostics, installId } from './diag/diagnostics'
@@ -74,7 +74,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   app.whenReady().then(async () => {
-    app.setAppUserModelId(APP_ID)
+    app.setAppUserModelId(app.isPackaged ? APP_ID : DEV_APP_ID)
 
     const location = resolveSettingsPath({
       argv: process.argv, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, cwd: process.cwd(),
