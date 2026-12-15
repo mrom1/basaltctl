@@ -162,7 +162,7 @@ export function EnergyPage(): React.JSX.Element {
           </tbody>
         </table>
         <p className="muted small">
-          Energy counts while Basalt runs: the GPU's measured power plus the fixed rest-of-PC watts below. A game or other program on the same GPU at the same time is counted too.
+          Energy counts while Basalt runs: the GPU's measured power plus the fixed rest-of-PC watts below. Any other program on the same GPU at the same time is counted too.
           Tokens come from Basalt's own counters. API prices: {money(e.apiInputPerM)} per million prompt tokens, {money(e.apiOutputPerM)} per million written.
         </p>
       </Section>

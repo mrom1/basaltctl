@@ -34,7 +34,11 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
       title: 'Profiles and their settings',
       body: (
         <>
-          <p>A profile is one model plus how to run it. Several profiles can use the same model, e.g. one for full speed and one that leaves room for a game.</p>
+          <p>
+            A profile is one model plus how to run it. Several profiles can use the same model, e.g. one for full speed and one that leaves room for other
+            programs on the GPU. The Profiles page asks the plain questions (how long conversations get, how many requests at once, how much VRAM to leave
+            free); the settings below are under Advanced there. Each start measures how much VRAM and RAM the profile takes on this PC.
+          </p>
           <dl className="guide-dl">
             <dt>Context</dt><dd>The longest conversation, in tokens (a token is about ¾ of an English word). Memory for it grows only as conversations grow, so a large value costs little until used.</dd>
             <dt>KV cache</dt><dd>How that conversation memory is stored. int8 is the recommended balance; nvfp4 takes half the memory at a very small quality cost; fp16 is the most exact and the largest.</dd>
@@ -80,14 +84,25 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
       id: 'handoff',
       title: HANDOFF,
       body: (
-        <p>For programs that need the GPU themselves, such as a game or Unreal Editor. In Settings, start the program once and pick it from "Add a running program" (sorted by the VRAM each uses), browse for its .exe, or type its name. When one starts while Basalt runs, Basalt either stops (freeing all its VRAM) or restarts with a lighter profile; when the program closes, your profile starts again. It reacts to a program starting, so a game that already runs when you start Basalt is left alone.</p>
+        <>
+          <p>
+            For other programs that need the GPU while Basalt runs. In Settings, either choose them (start the program once and pick it from "Add a running
+            program", browse for its .exe, or type its name), or let Basalt react to any program that holds a set amount of VRAM.
+          </p>
+          <p>
+            Automatically, Basalt does as little as needed: nothing while there is room; when VRAM gets short, it starts again leaving more of it free (up to
+            about 8 GB costs little speed); when RAM gets short, with lighter settings; when neither is enough, it pauses: the model unloads in seconds and
+            the server keeps answering. It checks again while the program runs, and when the program closes it undoes what it did, unless you changed
+            Basalt yourself meanwhile. Pause, stop and switching to a profile you choose are there too.
+          </p>
+        </>
       )
     },
     {
       id: 'energy',
       title: 'How energy is measured',
       body: (
-        <p>Once a second while Basalt runs, basaltctl reads the GPU's own power meter and adds a fixed wattage for the rest of the PC (set it on the Energy page; the GPU cannot measure the CPU and RAM). Tokens come from Basalt's counters. Anything else on the GPU at the same time, such as a game, is counted too.</p>
+        <p>Once a second while Basalt runs, basaltctl reads the GPU's own power meter and adds a fixed wattage for the rest of the PC (set it on the Energy page; the GPU cannot measure the CPU and RAM). Tokens come from Basalt's counters. Any other program on the GPU at the same time is counted too.</p>
       )
     },
     {

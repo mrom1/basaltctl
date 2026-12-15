@@ -40,7 +40,7 @@ export function ProgramPicker({ value, onChange }: { value: string[]; onChange: 
           ))}
         </div>
       ) : (
-        <div className="muted small">No programs yet. Start the game or app you want Basalt to step aside for, then add it from the list of running programs.</div>
+        <div className="muted small">No programs yet. Start the program you want Basalt to step aside for, then add it from the list of running programs.</div>
       )}
 
       <div className="row wrap" style={{ marginTop: 10 }}>
@@ -50,7 +50,7 @@ export function ProgramPicker({ value, onChange }: { value: string[]; onChange: 
           if (path) add(path.split(/[\\/]/).pop() ?? path)
         }}>Browse for .exe…</Button>
         <span className="row">
-          <TextInput mono value={typed} placeholder="or type a name, e.g. Game.exe" onChange={setTyped} />
+          <TextInput mono value={typed} placeholder="or type a name, e.g. Editor.exe" onChange={setTyped} />
           <Button kind="ghost" disabled={!typed.trim()} onClick={() => {
             add(typed)
             setTyped('')

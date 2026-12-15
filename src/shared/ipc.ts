@@ -197,7 +197,7 @@ export interface ViewBounds {
 
 /** A running program GPU handoff can watch for. */
 export interface RunningProgram {
-  /** Executable name, e.g. "Wow.exe". */
+  /** Executable name, e.g. "Editor.exe". */
   exe: string
   /** Its main window's title, when it has one. */
   title: string

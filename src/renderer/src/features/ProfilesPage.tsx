@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PackInfo } from '@shared/ipc'
-import { KV_FORMATS, PLE_IO, VISION_MODES, type Profile } from '@shared/settings'
+import { KV_FORMATS, PLE_IO, VISION_MODES, type Measured, type Profile } from '@shared/settings'
 import { Button, Copyable, errorText, Field, formatBytes, NumberInput, Progress, Section, Select, TextInput, Toggle } from '../components/ui'
 import { clearTask, useApp, useTaskLines } from '../store'
 
@@ -12,6 +12,10 @@ const KV_LABELS: Record<(typeof KV_FORMATS)[number], string> = {
   k8v4: 'k8v4 (experimental)',
   k8v5: 'k8v5 (experimental)'
 }
+
+/** "Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0" from a pack's path. */
+const modelLabel = (path: string): string => (path.split(/[\\/]/).pop() ?? path).replace(/\.basalt$/i, '') || 'no model chosen'
+const gb = (mib: number): string => `${Math.round((mib / 1024) * 10) / 10} GB`
 
 function newProfile(model: string): Profile {
   const alias = (model.split(/[\\/]/).pop() ?? 'model').replace(/\.basalt$/i, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'model'
@@ -101,7 +105,8 @@ export function ProfilesPage(): React.JSX.Element {
               {p.name}
               {settings.activeProfileId === p.id ? <span className="tag">active</span> : null}
             </span>
-            <span className="list-sub mono">{p.alias} · {p.kv} · {Math.round(p.maxContext / 1024)}k · {p.maxRunning} slot{p.maxRunning > 1 ? 's' : ''} · :{p.port}</span>
+            <span className="list-sub">{modelLabel(p.model)}</span>
+            <span className="list-sub">{Math.round(p.maxContext / 1024)}k context · {p.maxRunning} at once{p.vramReserveMib ? ` · ${gb(p.vramReserveMib)} left free` : ''}</span>
           </button>
         ))}
         {!profiles.length ? (
@@ -186,67 +191,95 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
     }
   }
 
+  const measured = settings?.measured[draft.id] ?? null
+  const reserveChoices = [null, 4096, 8192, 12_288]
+
   return (
     <>
-      <Section
-        label={isNew ? 'New profile' : 'Profile'}
-        aside={
-          <div className="row">
-            {!isNew ? <Button kind="ghost" onClick={() => onDuplicate({ ...structuredClone(draft), id: crypto.randomUUID(), name: `${draft.name} (copy)` })}>Duplicate</Button> : null}
-            {!isNew ? (
-              <Button kind="danger" disabled={running} title={running ? 'Stop the server first' : undefined} onClick={async () => {
-                await window.api.deleteProfile(draft.id)
-                onDeleted()
-              }}>Delete</Button>
-            ) : null}
-            <Button onClick={save} disabled={!dirty && !isNew}>{isNew ? 'Create' : 'Save'}</Button>
-            {!isNew && !dirty ? <Button kind="ghost" onClick={() => window.api.serverStart(draft.id)}>{running ? 'Restart with it' : 'Start'}</Button> : null}
+      <div className="profile-head">
+        <div className="profile-head-main">
+          <input className="profile-name" value={draft.name} onChange={(e) => set('name', e.target.value)} aria-label="Profile name" spellCheck={false} />
+          <div className="row wrap">
+            <Select
+              value={draft.model}
+              options={[...(pack || !draft.model ? [] : [{ value: draft.model, label: modelLabel(draft.model) }]), ...packs.map((p) => ({ value: p.path, label: p.name })), ...(draft.model ? [] : [{ value: '', label: 'Choose a model' }])]}
+              onChange={(v) => set('model', v)}
+            />
+            <Button kind="ghost" onClick={async () => {
+              const path = await window.api.pickFile('Select a .basalt model file', ['basalt'])
+              if (path) set('model', path)
+            }}>Browse</Button>
+            <span className="muted small">{pack ? formatBytes(pack.sizeBytes) : draft.model ? 'file not found in the scanned folders' : ''}</span>
+            {draft.model && isNew ? <button className="link small" onClick={() => onStarters(draft.model)}>or add the two starter profiles for it</button> : null}
           </div>
-        }
-      >
-        {error ? <div className="banner err">{error}</div> : null}
-        <div className="form">
-          <Field label="Name"><TextInput value={draft.name} onChange={(v) => set('name', v)} /></Field>
-          <Field label="Model file" wide hint={pack ? `${formatBytes(pack.sizeBytes)}${pack.usedBy.length ? ` · used by ${pack.usedBy.join(', ')}` : ''}` : draft.model ? 'File not found in the scanned folders.' : undefined}>
-            <span className="row">
-              <Select
-                value={draft.model}
-                options={[...(pack || !draft.model ? [] : [{ value: draft.model, label: draft.model }]), ...packs.map((p) => ({ value: p.path, label: p.name })), ...(draft.model ? [] : [{ value: '', label: 'Choose a .basalt file' }])]}
-                onChange={(v) => set('model', v)}
-              />
-              <Button kind="ghost" onClick={async () => {
-                const path = await window.api.pickFile('Select a .basalt model file', ['basalt'])
-                if (path) set('model', path)
-              }}>Browse</Button>
-              {draft.model && isNew ? <Button kind="ghost" onClick={() => onStarters(draft.model)}>Use starter profiles instead</Button> : null}
-            </span>
-          </Field>
-          <Field label="Model name (API)" hint="What clients send as model."><TextInput mono value={draft.alias} onChange={(v) => set('alias', v)} /></Field>
+        </div>
+        <div className="row">
+          {!isNew && !dirty ? <Button onClick={() => window.api.serverStart(draft.id)}>{running ? 'Restart with it' : 'Start'}</Button> : null}
+          {isNew || dirty ? <Button onClick={save}>{isNew ? 'Create' : 'Save changes'}</Button> : null}
+          {!isNew ? <Button kind="ghost" onClick={() => onDuplicate({ ...structuredClone(draft), id: crypto.randomUUID(), name: `${draft.name} (copy)` })}>Duplicate</Button> : null}
+          {!isNew ? (
+            <Button kind="ghost" disabled={running} title={running ? 'Stop the server first' : 'Delete this profile (the model file stays)'} onClick={async () => {
+              await window.api.deleteProfile(draft.id)
+              onDeleted()
+            }}>Delete</Button>
+          ) : null}
+        </div>
+      </div>
+      {error ? <div className="banner err">{error}</div> : null}
+      {dirty && !isNew ? <div className="note warn" style={{ marginTop: 0, marginBottom: 16 }}>Unsaved changes.{running ? ' The running server uses them from its next start.' : ''}</div> : null}
+
+      <Section label="What it is for">
+        <Choice
+          label="How long conversations can get"
+          hint={`${Math.round(draft.maxContext / 1024)}k tokens, about ${Math.round(draft.maxContext / 650).toLocaleString('en-US')} pages of text. Agents with big projects need more; memory grows only as conversations do.`}
+          options={[32_768, 131_072, 262_144, 524_288, 1_048_576]}
+          format={(n) => (n >= 1_048_576 ? '1M' : `${Math.round(n / 1024)}k`)}
+          value={draft.maxContext}
+          onPick={(v) => set('maxContext', v)}
+        />
+        <Choice
+          label="Requests at once"
+          hint={draft.maxRunning === 1 ? 'One request at a time; others wait. Fastest for a single chat.' : `Up to ${draft.maxRunning} requests run together, e.g. several agents. Together they get more done; each alone is a little slower.`}
+          options={[1, 2, 4, 8]}
+          format={String}
+          value={draft.maxRunning}
+          onPick={(v) => set('maxRunning', v)}
+        />
+        <Choice
+          label="VRAM left for other programs"
+          hint={draft.vramReserveMib ? `${gb(draft.vramReserveMib)} stays free for other programs on the GPU. Up to about 8 GB costs little speed; parts of the model then run from RAM.` : 'Basalt uses nearly all VRAM: fastest. GPU handoff can still make room when another program needs it.'}
+          options={reserveChoices}
+          format={(v) => (v === null ? 'None' : gb(v))}
+          value={draft.vramReserveMib}
+          onPick={(v) => set('vramReserveMib', v)}
+        />
+        <div className="choice">
+          <span className="choice-label">Also</span>
+          <div className="stack">
+            <Toggle checked={draft.vision !== 'off'} onChange={(v) => set('vision', v ? 'dynamic' : 'off')} label="Images and video as input (uses about 1 GB of RAM more)" />
+            <Toggle checked={draft.lan} onChange={(v) => set('lan', v)} label={<>Other devices on the network can use it <span className="muted">(they need the API key from Settings{settings?.lanKey ? '' : ', made on saving'})</span></>} />
+          </div>
+        </div>
+      </Section>
+
+      {!isNew ? <OnThisPc measured={measured} running={running} /> : null}
+
+      <details className="advanced">
+        <summary>Advanced</summary>
+        <div className="form" style={{ marginTop: 18 }}>
+          <Field label="Model name for clients" hint="What clients send as model."><TextInput mono value={draft.alias} onChange={(v) => set('alias', v)} /></Field>
           <Field label="Port"><NumberInput value={draft.port} min={1} max={65535} onChange={(v) => set('port', v ?? 8090)} /></Field>
-          <Field label="Context" hint={`${Math.round(draft.maxContext / 1024)}k tokens. Every slot can reach it; memory grows as conversations do. Qwen4-35B-A3B goes to 1,048,576.`}>
-            <span className="row">
-              <NumberInput value={draft.maxContext} min={1024} max={1_048_576} step={1024} onChange={(v) => set('maxContext', v ?? 8192)} />
-              {[131_072, 262_144, 524_288, 1_048_576].map((n) => (
-                <button key={n} className={`chip${draft.maxContext === n ? ' on' : ''}`} onClick={(e) => {
-                  e.preventDefault()
-                  set('maxContext', n)
-                }}>{n / 1024}k</button>
-              ))}
-            </span>
-          </Field>
-          <Field label="KV cache"><Select value={draft.kv} options={KV_FORMATS.map((k) => ({ value: k, label: KV_LABELS[k] }))} onChange={(v) => set('kv', v)} /></Field>
-          <Field label="Parallel requests" hint="Slots. 8 gave ~1,200 tok/s combined on an RTX 5090; a lone request runs 5-10% slower than with 1."><NumberInput value={draft.maxRunning} min={1} max={64} onChange={(v) => set('maxRunning', v ?? 1)} /></Field>
-          <Field label="VRAM reserve (MiB)" hint="Kept free for other programs (games, Unreal). Empty: the model's own small default."><NumberInput nullable placeholder="default" value={draft.vramReserveMib} min={0} step={512} onChange={(v) => set('vramReserveMib', v)} /></Field>
-          <Field label="Conversation cache (MiB)" hint="RAM that keeps idle conversations, so returning agents don't re-read their prompt. Empty: off."><NumberInput nullable placeholder="off" value={draft.conversationCacheMib} min={0} step={1024} onChange={(v) => set('conversationCacheMib', v)} /></Field>
-          <Field label="N-gram table" hint="RAM is ~5% faster and makes cold prompt reads steady, but locks the whole table in RAM (20.3 GiB for the Unbound Q8_0 pack).">
+          <Field label="Context (tokens)"><NumberInput value={draft.maxContext} min={1024} max={1_048_576} step={1024} onChange={(v) => set('maxContext', v ?? 8192)} /></Field>
+          <Field label="Requests at once"><NumberInput value={draft.maxRunning} min={1} max={64} onChange={(v) => set('maxRunning', v ?? 1)} /></Field>
+          <Field label="VRAM left free (MiB)" hint="Empty: the model's own small default."><NumberInput nullable placeholder="default" value={draft.vramReserveMib} min={0} step={512} onChange={(v) => set('vramReserveMib', v)} /></Field>
+          <Field label="KV cache format"><Select value={draft.kv} options={KV_FORMATS.map((k) => ({ value: k, label: KV_LABELS[k] }))} onChange={(v) => set('kv', v)} /></Field>
+          <Field label="Conversation cache (MiB)" hint="RAM that keeps idle conversations, so returning agents don't re-read their prompt. Grows with use up to this size. Empty: off."><NumberInput nullable placeholder="off" value={draft.conversationCacheMib} min={0} step={1024} onChange={(v) => set('conversationCacheMib', v)} /></Field>
+          <Field label="N-gram table" hint="RAM is about 5% faster and makes cold prompt reads steady, but locks the whole table in RAM (20.3 GiB for the Unbound Q8_0 pack).">
             <Select value={draft.pleIo} options={PLE_IO.map((v) => ({ value: v, label: v === 'direct' ? 'Read from SSD (direct)' : 'Locked in RAM' }))} onChange={(v) => set('pleIo', v)} />
           </Field>
           <Field label="Images"><Select value={draft.vision} options={VISION_MODES.map((v) => ({ value: v, label: v === 'off' ? 'Off' : v === 'dynamic' ? 'On (dynamic, no VRAM between images)' : 'On (CPU, slow)' }))} onChange={(v) => set('vision', v)} /></Field>
           <Field label="Unload when idle (s)" hint="Frees all VRAM after this long without requests; the next request loads it again. Empty: never."><NumberInput nullable placeholder="never" value={draft.idleUnloadS} min={1} step={60} onChange={(v) => set('idleUnloadS', v)} /></Field>
           <Field label="GPU"><NumberInput value={draft.gpu} min={0} onChange={(v) => set('gpu', v ?? 0)} /></Field>
-          <Field label="Network" hint={draft.lan ? `Listens on all interfaces; clients need the API key${settings?.lanKey ? '' : ' (created on save)'}. See Clients.` : 'Only this PC can connect.'}>
-            <Toggle checked={draft.lan} onChange={(v) => set('lan', v)} label="Allow other devices on the network" />
-          </Field>
           <Field label="Extra engine flags" wide hint='Any other Basalt setting for the model entry, by its config name, e.g. {"spec": 0, "drafter": "mtp"}.'>
             <textarea
               className="input mono"
@@ -265,14 +298,67 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
             />
           </Field>
         </div>
-      </Section>
-
-      <Section label="Basalt config this writes">
+        <div className="label" style={{ margin: '24px 0 12px' }}>Basalt config this writes</div>
         <Copyable text={preview} />
-      </Section>
+      </details>
 
       {!isNew ? <BenchmarkSection profile={draft} /> : null}
     </>
+  )
+}
+
+/** One plain choice: a few buttons, the chosen one marked, and a line on what it means. */
+function Choice<T extends number | null>({ label, hint, options, value, onPick, format }: { label: string; hint: string; options: T[]; value: T; onPick: (v: T) => void; format: (v: T) => string }): React.JSX.Element {
+  // A value set under Advanced that is none of the buttons shows as one more, marked.
+  const shown = options.includes(value) ? options : [...options, value]
+  return (
+    <div className="choice">
+      <span className="choice-label">{label}</span>
+      <div>
+        <div className="segmented">
+          {shown.map((o) => (
+            <button key={String(o)} className={o === value ? 'on' : undefined} onClick={() => onPick(o)}>{format(o)}</button>
+          ))}
+        </div>
+        <div className="choice-hint">{hint}</div>
+      </div>
+    </div>
+  )
+}
+
+/** What the profile used at its last start, against this PC's VRAM and RAM, with a word when RAM gets tight. */
+function OnThisPc({ measured, running }: { measured: Measured | null; running: boolean }): React.JSX.Element {
+  if (!measured) {
+    return (
+      <Section label="On this PC">
+        <div className="muted small">{running ? 'Measured a few seconds after it is ready.' : 'Measured at its next start: how much VRAM and RAM it takes here.'}</div>
+      </Section>
+    )
+  }
+  const ramLeft = measured.ramTotalMib - measured.ramMib
+  const tight = ramLeft < 8192
+  return (
+    <Section label="On this PC" aside={<span className="muted small">measured {new Date(measured.at).toLocaleString()}</span>}>
+      <div className="usage">
+        <Usage label="VRAM" used={measured.vramMib} total={measured.vramTotalMib} />
+        <Usage label="RAM" used={measured.ramMib} total={measured.ramTotalMib} tight={tight} />
+      </div>
+      {tight ? (
+        <div className="note warn">
+          Only {gb(ramLeft)} of RAM is left for everything else. Fewer requests at once, a shorter context, no images or a smaller conversation cache (Advanced) use less.
+        </div>
+      ) : null}
+    </Section>
+  )
+}
+
+function Usage({ label, used, total, tight = false }: { label: string; used: number; total: number; tight?: boolean }): React.JSX.Element {
+  return (
+    <div className={`usage-row${tight ? ' tight' : ''}`}>
+      <span className="label">{label}</span>
+      <div className="bar"><div className="bar-fill" style={{ width: `${Math.min(100, (used / total) * 100)}%` }} /></div>
+      <span className="mono small">{gb(used)} of {gb(total)}</span>
+    </div>
   )
 }
 

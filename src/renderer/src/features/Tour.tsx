@@ -19,7 +19,7 @@ const STEPS: TourStep[] = [
   { page: 'updates', nav: 'Updates', title: 'Updates', text: 'New Basalt releases with their notes. Updating keeps your Python environment, profiles and models, and the previous version stays for a one-click rollback.' },
   { page: 'energy', nav: 'Energy', title: 'Energy', text: 'What Basalt costs in electricity, and what the same tokens would cost from a paid API. The history chart zooms in: click a month for its days, a day for its hours. Set your price per kWh at the bottom.' },
   { page: 'clients', nav: 'Clients', title: 'Clients', text: 'Settings to paste into Claude Code, Codex, Hermes or any OpenAI-compatible tool, and a test button that sends one request.' },
-  { page: 'settings', nav: 'Settings', title: 'Settings', text: `The Basalt folder, tray and autostart, crash restarts, ${HANDOFF} (Basalt steps aside while a game or Unreal runs) and network access.` }
+  { page: 'settings', nav: 'Settings', title: 'Settings', text: `The Basalt folder, tray and autostart, crash restarts, ${HANDOFF} (Basalt steps aside while another program needs the GPU) and network access.` }
 ]
 
 /** A short guided walk through the pages: each step opens its page and points at its title-bar button. */

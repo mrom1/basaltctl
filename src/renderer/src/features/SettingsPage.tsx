@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { AppInfo, BasaltInstall, SystemInfo } from '@shared/ipc'
-import { Button, Field, Section, Select, Toggle } from '../components/ui'
-import { HANDOFF } from '@shared/branding'
+import { Button, Section, Toggle } from '../components/ui'
 import { DiagnosticsSection } from '../components/DiagnosticsSection'
-import { ProgramPicker } from '../components/ProgramPicker'
+import { HandoffSection } from '../components/HandoffSection'
 import { useApp } from '../store'
 
 /**
@@ -44,7 +43,6 @@ function NetworkKey(): React.JSX.Element | null {
 
 export function SettingsPage({ install, info, onReport }: { install: BasaltInstall | null; info: AppInfo; onReport: () => void }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
-  const handoff = useApp((s) => s.makeRoom)
   const [system, setSystem] = useState<SystemInfo | null>(null)
 
   useEffect(() => {
@@ -53,9 +51,7 @@ export function SettingsPage({ install, info, onReport }: { install: BasaltInsta
 
   if (!settings) return <div />
   const app = settings.app
-  const m = settings.makeRoom
   const setApp = (patch: Partial<typeof app>): Promise<unknown> => window.api.updateSettings({ app: { ...app, ...patch } })
-  const setHandoff = (patch: Partial<typeof m>): Promise<unknown> => window.api.updateSettings({ makeRoom: { ...m, ...patch } })
 
   const browse = async (): Promise<void> => {
     const dir = await window.api.pickFolder('Select the Basalt folder (the one that holds bin\\basalt.exe)')
@@ -84,29 +80,9 @@ export function SettingsPage({ install, info, onReport }: { install: BasaltInsta
         </div>
       </Section>
 
-      <Section label={<>{HANDOFF}{handoff.detected ? <span className="accent"> · {handoff.detected} running{handoff.active ? ', Basalt stepped aside' : ''}</span> : null}</>}>
-        <p className="lede">
-          For programs that need the GPU themselves, such as a game or Unreal Editor. When one of them starts while Basalt runs, Basalt hands the GPU over:
-          it stops, or restarts with a lighter profile. When the program closes, your profile starts again. Checked every 10 seconds.
-        </p>
-        <div className="form">
-          <Field label="Enabled"><Toggle checked={m.enabled} onChange={(v) => setHandoff({ enabled: v })} label="Hand the GPU over when these programs run" /></Field>
-          <Field label="Programs" wide>
-            <ProgramPicker value={m.processes} onChange={(processes) => void setHandoff({ processes })} />
-          </Field>
-          <Field label="Basalt then">
-            <Select value={m.action} options={[{ value: 'stop', label: 'Stops (frees all its VRAM)' }, { value: 'profile', label: 'Switches to a lighter profile' }]} onChange={(v) => setHandoff({ action: v })} />
-          </Field>
-          {m.action === 'profile' ? (
-            <Field label="Lighter profile" hint="One with a large VRAM reserve and a smaller context, e.g. the starter Shared GPU profile.">
-              <Select value={m.profileId ?? ''} options={[{ value: '', label: 'Choose…' }, ...settings.profiles.map((p) => ({ value: p.id, label: p.name }))]} onChange={(v) => setHandoff({ profileId: v || null })} />
-            </Field>
-          ) : null}
-        </div>
-      </Section>
+      <HandoffSection />
 
       <NetworkKey />
-
 
       <DiagnosticsSection onReport={onReport} />
 

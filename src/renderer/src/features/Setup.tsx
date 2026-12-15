@@ -316,7 +316,7 @@ function ProfilesStep({ model, onNext, onBack }: { model: string | null; onNext:
             </div>
             <div className="profile-card">
               <div className="pick-name">Shared GPU</div>
-              <div className="muted small">128k context, 4 requests at once, 12 GB VRAM left free for a game or Unreal running beside it.</div>
+              <div className="muted small">128k context, 4 requests at once, 12 GB VRAM left free for other programs on the GPU.</div>
             </div>
           </div>
         </>
