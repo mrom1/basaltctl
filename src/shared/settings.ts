@@ -42,8 +42,6 @@ export const EnergyHourSchema = z.object({
   hour: z.string(),
   /** GPU energy while Basalt ran, Wh. */
   gpuWh: z.number(),
-  /** The configured rest-of-system watts over the same time, Wh. */
-  restWh: z.number(),
   /** Seconds Basalt ran in this hour. */
   seconds: z.number(),
   promptTokens: z.number(),
@@ -99,13 +97,11 @@ export const SettingsSchema = z.looseObject({
     .looseObject({
       pricePerKwh: z.number().min(0).default(0.3),
       currency: z.string().default('€'),
-      /** Added to the GPU's power while Basalt runs: CPU, RAM, board, PSU losses. */
-      restWatts: z.number().min(0).default(80),
       /** API prices per million tokens, to show what the same work would cost there. */
       apiInputPerM: z.number().min(0).default(3),
       apiOutputPerM: z.number().min(0).default(15)
     })
-    .default({ pricePerKwh: 0.3, currency: '€', restWatts: 80, apiInputPerM: 3, apiOutputPerM: 15 }),
+    .default({ pricePerKwh: 0.3, currency: '€', apiInputPerM: 3, apiOutputPerM: 15 }),
   energyHours: z.array(EnergyHourSchema).default([]),
   app: z
     .looseObject({

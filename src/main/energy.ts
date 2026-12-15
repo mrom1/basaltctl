@@ -11,7 +11,7 @@ export function hourKey(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}`
 }
 
-const EMPTY = (hour: string): EnergyHour => ({ hour, gpuWh: 0, restWh: 0, seconds: 0, promptTokens: 0, outputTokens: 0, requests: 0 })
+const EMPTY = (hour: string): EnergyHour => ({ hour, gpuWh: 0, seconds: 0, promptTokens: 0, outputTokens: 0, requests: 0 })
 
 /** Adds b's counts to a, by hour; keeps the newest MAX_HOURS hours, sorted. */
 export function mergeHours(a: EnergyHour[], b: EnergyHour[]): EnergyHour[] {
@@ -21,7 +21,6 @@ export function mergeHours(a: EnergyHour[], b: EnergyHour[]): EnergyHour[] {
     map.set(h.hour, {
       hour: h.hour,
       gpuWh: cur.gpuWh + h.gpuWh,
-      restWh: cur.restWh + h.restWh,
       seconds: cur.seconds + h.seconds,
       promptTokens: cur.promptTokens + h.promptTokens,
       outputTokens: cur.outputTokens + h.outputTokens,
@@ -47,7 +46,7 @@ export function summarize(hours: EnergyHour[], now: Date, prices: Prices, liveWa
 
   const period = (label: string, keep: (h: EnergyHour) => boolean): EnergyPeriod => {
     const hs = hours.filter(keep)
-    const wh = hs.reduce((s, h) => s + h.gpuWh + h.restWh, 0)
+    const wh = hs.reduce((s, h) => s + h.gpuWh, 0)
     const promptTokens = hs.reduce((s, h) => s + h.promptTokens, 0)
     const outputTokens = hs.reduce((s, h) => s + h.outputTokens, 0)
     return {
@@ -140,10 +139,9 @@ export class EnergyMeter {
     const dt = this.lastSampleAt === null ? 0 : Math.min((now - this.lastSampleAt) / 1000, MAX_GAP_S)
     this.lastSampleAt = now
     if (!card || card.powerW === null) return
-    const rest = this.deps.getSettings().energy.restWatts
-    this.liveWatts = card.powerW + rest
+    this.liveWatts = card.powerW
     if (dt <= 0) return
-    this.add({ ...EMPTY(hourKey(new Date(now))), gpuWh: (card.powerW * dt) / 3600, restWh: (rest * dt) / 3600, seconds: dt })
+    this.add({ ...EMPTY(hourKey(new Date(now))), gpuWh: (card.powerW * dt) / 3600, seconds: dt })
   }
 
   summary(): EnergySummary {

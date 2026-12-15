@@ -128,7 +128,7 @@ export function EnergyPage(): React.JSX.Element {
         <div className="hero-cell">
           <span className="label">Drawing now</span>
           <span className={`hero-num${summary.liveWatts !== null ? ' live' : ''}`}>{summary.liveWatts === null ? '–' : Math.round(summary.liveWatts)}<span className="unit">W</span></span>
-          <span className="muted small mono">{summary.liveWatts === null ? 'Basalt is not running' : `GPU + ${e.restWatts} W for the rest of the PC`}</span>
+          <span className="muted small mono">{summary.liveWatts === null ? 'Basalt is not running' : 'measured by the GPU'}</span>
         </div>
         <div className="hero-cell">
           <span className="label">Today</span>
@@ -162,7 +162,7 @@ export function EnergyPage(): React.JSX.Element {
           </tbody>
         </table>
         <p className="muted small">
-          Energy counts while Basalt runs: the GPU's measured power plus the fixed rest-of-PC watts below. Any other program on the same GPU at the same time is counted too.
+          Energy is the GPU's own measured power while Basalt runs; the rest of the PC is not counted. Any other program on the same GPU at the same time is counted too.
           Tokens come from Basalt's own counters. API prices: {money(e.apiInputPerM)} per million prompt tokens, {money(e.apiOutputPerM)} per million written.
         </p>
       </Section>
@@ -174,7 +174,6 @@ export function EnergyPage(): React.JSX.Element {
         <div className="form">
           <Field label="Electricity price" hint="Per kWh."><NumberInput value={e.pricePerKwh} min={0} step={0.01} onChange={(v) => setEnergy({ pricePerKwh: v ?? 0 })} /></Field>
           <Field label="Currency"><TextInput value={e.currency} onChange={(v) => setEnergy({ currency: v })} /></Field>
-          <Field label="Rest of the PC (W)" hint="The GPU reports only its own power. Add CPU, RAM, board and power-supply losses while Basalt runs; 60-120 W is typical."><NumberInput value={e.restWatts} min={0} step={10} onChange={(v) => setEnergy({ restWatts: v ?? 0 })} /></Field>
           <Field label="API price, prompt" hint="Per million tokens, to compare with a paid API."><NumberInput value={e.apiInputPerM} min={0} step={0.1} onChange={(v) => setEnergy({ apiInputPerM: v ?? 0 })} /></Field>
           <Field label="API price, output" hint="Per million tokens."><NumberInput value={e.apiOutputPerM} min={0} step={0.1} onChange={(v) => setEnergy({ apiOutputPerM: v ?? 0 })} /></Field>
         </div>

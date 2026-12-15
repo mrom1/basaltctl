@@ -3,17 +3,17 @@ import { avgWatts, buckets, metricValue, niceScale, parents, step, viewTitle } f
 import type { EnergyHour } from '../../src/shared/settings'
 
 const h = (hour: string, wh: number, extra: Partial<EnergyHour> = {}): EnergyHour =>
-  ({ hour, gpuWh: wh, restWh: 0, seconds: 3600, promptTokens: 0, outputTokens: 0, requests: 0, ...extra })
+  ({ hour, gpuWh: wh, seconds: 3600, promptTokens: 0, outputTokens: 0, requests: 0, ...extra })
 const NOW = new Date(2026, 11, 14, 15, 30)
 
 describe('energy views', () => {
-  const hours = [h('2026-12-14T09', 300, { restWh: 50, outputTokens: 1000, requests: 3 }), h('2026-12-14T10', 200), h('2026-12-01T00', 100), h('2026-11-30T23', 70), h('2025-12-31T12', 999)]
+  const hours = [h('2026-12-14T09', 350, { outputTokens: 1000, requests: 3 }), h('2026-12-14T10', 200), h('2026-12-01T00', 100), h('2026-11-30T23', 70), h('2025-12-31T12', 999)]
 
   it('last 30 days: one bar per day, today last, each opening its hours', () => {
     const b = buckets(hours, { kind: 'recent' }, NOW)
     expect(b).toHaveLength(30)
     expect(b[0]!.key).toBe('2026-11-15')
-    expect(b.at(-1)).toMatchObject({ key: '2026-12-14', label: '14', wh: 550, gpuWh: 500, seconds: 7200, outputTokens: 1000, requests: 3, drill: { kind: 'day', day: '2026-12-14' } })
+    expect(b.at(-1)).toMatchObject({ key: '2026-12-14', label: '14', wh: 550, seconds: 7200, outputTokens: 1000, requests: 3, drill: { kind: 'day', day: '2026-12-14' } })
     expect(b.find((x) => x.key === '2026-11-30')!.wh).toBe(70)
   })
 

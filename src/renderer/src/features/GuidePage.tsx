@@ -102,7 +102,7 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
       id: 'energy',
       title: 'How energy is measured',
       body: (
-        <p>Once a second while Basalt runs, basaltctl reads the GPU's own power meter and adds a fixed wattage for the rest of the PC (set it on the Energy page; the GPU cannot measure the CPU and RAM). Tokens come from Basalt's counters. Any other program on the GPU at the same time is counted too.</p>
+        <p>Once a second while Basalt runs, basaltctl reads the GPU's own power meter; only that is counted, not the rest of the PC. Tokens come from Basalt's counters. Any other program on the GPU at the same time is counted too.</p>
       )
     },
     {

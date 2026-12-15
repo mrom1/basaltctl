@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EnergyMeter, hourKey, mergeHours, summarize, totalsDelta } from '../../src/main/energy'
 import type { EnergyHour } from '../../src/shared/settings'
 
-const h = (hour: string, gpuWh: number, outputTokens = 0, promptTokens = 0): EnergyHour => ({ hour, gpuWh, restWh: 0, seconds: 3600, promptTokens, outputTokens, requests: 0 })
+const h = (hour: string, gpuWh: number, outputTokens = 0, promptTokens = 0): EnergyHour => ({ hour, gpuWh, seconds: 3600, promptTokens, outputTokens, requests: 0 })
 const prices = { pricePerKwh: 0.3, currency: '€', apiInputPerM: 3, apiOutputPerM: 15 }
 
 describe('energy', () => {
@@ -47,7 +47,7 @@ describe('energy', () => {
     globalThis.fetch = (async () => ({ json: async () => ({ totals: totals[profile] }) })) as unknown as typeof fetch
     try {
       const meter = new EnergyMeter({
-        getSettings: () => ({ energy: { restWatts: 0 }, energyHours: [] }) as never,
+        getSettings: () => ({ energyHours: [] }) as never,
         saveHours: async (h) => void saved.push(...h),
         running: () => ({ port: 8090, apiKey: null, gpu: 0, source: `${profile}@8090` })
       })
