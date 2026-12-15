@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PackInfo } from '@shared/ipc'
-import { KV_FORMATS, PLE_IO, VISION_MODES, type Measured, type Profile } from '@shared/settings'
+import { KV_FORMATS, VISION_MODES, type Measured, type Profile } from '@shared/settings'
 import { Button, Copyable, errorText, Field, formatBytes, NumberInput, Progress, Section, Select, TextInput, Toggle } from '../components/ui'
 import { clearTask, useApp, useTaskLines } from '../store'
 
@@ -192,6 +192,8 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
   }
 
   const measured = settings?.measured[draft.id] ?? null
+  // The figures were measured with the saved settings, not with the changes being made.
+  const saved = settings?.profiles.find((p) => p.id === draft.id) ?? null
   const reserveChoices = [null, 4096, 8192, 12_288]
 
   return (
@@ -253,6 +255,16 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
           value={draft.vramReserveMib}
           onPick={(v) => set('vramReserveMib', v)}
         />
+        <Choice
+          label="N-gram table"
+          hint={draft.pleIo === 'ram'
+            ? `Locked in RAM: about 5% faster, and prompts read evenly even when they are new. It takes its full size in RAM for as long as Basalt runs (about 20 GB for the Qwen4-35B-A3B Q8 pack).${ngramRamNote(measured, saved?.pleIo ?? draft.pleIo)}`
+            : 'Read from the SSD as needed: almost as fast, and the RAM stays free. Needs a fast NVMe SSD; models without an n-gram table ignore this.'}
+          options={['direct', 'ram'] as Profile['pleIo'][]}
+          format={(v) => (v === 'ram' ? 'In RAM' : 'On the SSD')}
+          value={draft.pleIo}
+          onPick={(v) => set('pleIo', v)}
+        />
         <div className="choice">
           <span className="choice-label">Also</span>
           <div className="stack">
@@ -262,7 +274,7 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
         </div>
       </Section>
 
-      {!isNew ? <OnThisPc measured={measured} running={running} /> : null}
+      {!isNew ? <OnThisPc measured={measured} running={running} ngramInRam={saved?.pleIo === 'ram'} /> : null}
 
       <details className="advanced">
         <summary>Advanced</summary>
@@ -274,9 +286,6 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
           <Field label="VRAM left free (MiB)" hint="Empty: the model's own small default."><NumberInput nullable placeholder="default" value={draft.vramReserveMib} min={0} step={512} onChange={(v) => set('vramReserveMib', v)} /></Field>
           <Field label="KV cache format"><Select value={draft.kv} options={KV_FORMATS.map((k) => ({ value: k, label: KV_LABELS[k] }))} onChange={(v) => set('kv', v)} /></Field>
           <Field label="Conversation cache (MiB)" hint="RAM that keeps idle conversations, so returning agents don't re-read their prompt. Grows with use up to this size. Empty: off."><NumberInput nullable placeholder="off" value={draft.conversationCacheMib} min={0} step={1024} onChange={(v) => set('conversationCacheMib', v)} /></Field>
-          <Field label="N-gram table" hint="RAM is about 5% faster and makes cold prompt reads steady, but locks the whole table in RAM (20.3 GiB for the Qwen4-35B-A3B Q8_0 pack).">
-            <Select value={draft.pleIo} options={PLE_IO.map((v) => ({ value: v, label: v === 'direct' ? 'Read from SSD (direct)' : 'Locked in RAM' }))} onChange={(v) => set('pleIo', v)} />
-          </Field>
           <Field label="Images"><Select value={draft.vision} options={VISION_MODES.map((v) => ({ value: v, label: v === 'off' ? 'Off' : v === 'dynamic' ? 'On (dynamic, no VRAM between images)' : 'On (CPU, slow)' }))} onChange={(v) => set('vision', v)} /></Field>
           <Field label="Unload when idle (s)" hint="Frees all VRAM after this long without requests; the next request loads it again. Empty: never."><NumberInput nullable placeholder="never" value={draft.idleUnloadS} min={1} step={60} onChange={(v) => set('idleUnloadS', v)} /></Field>
           <Field label="GPU"><NumberInput value={draft.gpu} min={0} onChange={(v) => set('gpu', v ?? 0)} /></Field>
@@ -307,8 +316,16 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
   )
 }
 
+/** The n-gram table in RAM, measured with it on the SSD: whether the PC would run short. */
+function ngramRamNote(measured: Measured | null, saved: Profile['pleIo']): string {
+  if (!measured || saved === 'ram') return ''
+  const left = measured.ramTotalMib - measured.ramMib - 20_800
+  if (left < 1024) return ' This PC does not have the RAM for it: keep it on the SSD.'
+  return left < 8192 ? ` On this PC only about ${gb(left)} of RAM would be left for everything else.` : ''
+}
+
 /** One plain choice: a few buttons, the chosen one marked, and a line on what it means. */
-function Choice<T extends number | null>({ label, hint, options, value, onPick, format }: { label: string; hint: string; options: T[]; value: T; onPick: (v: T) => void; format: (v: T) => string }): React.JSX.Element {
+function Choice<T extends string | number | null>({ label, hint, options, value, onPick, format }: { label: string; hint: string; options: T[]; value: T; onPick: (v: T) => void; format: (v: T) => string }): React.JSX.Element {
   // A value set under Advanced that is none of the buttons shows as one more, marked.
   const shown = options.includes(value) ? options : [...options, value]
   return (
@@ -327,7 +344,7 @@ function Choice<T extends number | null>({ label, hint, options, value, onPick, 
 }
 
 /** What the profile used at its last start, against this PC's VRAM and RAM, with a word when RAM gets tight. */
-function OnThisPc({ measured, running }: { measured: Measured | null; running: boolean }): React.JSX.Element {
+function OnThisPc({ measured, running, ngramInRam }: { measured: Measured | null; running: boolean; ngramInRam: boolean }): React.JSX.Element {
   if (!measured) {
     return (
       <Section label="On this PC">
@@ -345,7 +362,8 @@ function OnThisPc({ measured, running }: { measured: Measured | null; running: b
       </div>
       {tight ? (
         <div className="note warn">
-          Only {gb(ramLeft)} of RAM is left for everything else. Fewer requests at once, a shorter context, no images or a smaller conversation cache (Advanced) use less.
+          Only {gb(ramLeft)} of RAM is left for everything else. {ngramInRam ? 'The n-gram table on the SSD frees the most (about 20 GB); fewer' : 'Fewer'} requests
+          at once, a shorter context, no images or a smaller conversation cache (Advanced) use less.
         </div>
       ) : null}
     </Section>
