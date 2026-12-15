@@ -10,7 +10,7 @@ import type { Measured, Profile } from './settings'
 export const VRAM_HEADROOM_MIB = 3072
 /** Free RAM to keep, MiB: below it Windows starts paging and everything slows down. */
 export const RAM_HEADROOM_MIB = 6144
-/** The most extra reserve worth it: beyond this, Basalt gets much slower and loses most of its context. */
+/** The largest reserve worth it: beyond this, Basalt gets much slower and loses most of its context. */
 export const MAX_EXTRA_RESERVE_MIB = 10240
 /** The share of its usual VRAM Basalt must keep for an adjusted start to be worth it. */
 export const MIN_VRAM_SHARE = 0.55
@@ -55,22 +55,26 @@ export function lighten(p: Profile): Partial<Profile> {
  * pause, with the reason. `measured` is what the profile used at its last full start, when known.
  */
 export function planHandoff(profile: Profile, measured: Measured | null, s: Snapshot): Plan {
-  // A program that filled the VRAM may have spilled into shared memory: count all it holds as wanted too, so a
-  // large one leads to a pause rather than to room that cannot be enough.
-  const vramShort = Math.max(0, VRAM_HEADROOM_MIB - s.vramFreeMib) + (s.vramFreeMib < 512 ? s.programVramMib : 0)
+  const vramShort = s.vramFreeMib < VRAM_HEADROOM_MIB
   const ramShort = Math.max(0, RAM_HEADROOM_MIB - s.ramFreeMib)
   if (!vramShort && !ramShort) return { kind: 'none' }
 
   const changes: Partial<Profile> = {}
   const parts: string[] = []
   if (vramShort) {
-    const extra = ceilGib(vramShort)
-    if (extra > MAX_EXTRA_RESERVE_MIB) return { kind: 'pause', why: `it needs ${gib(extra)} more VRAM, more than Basalt can give and stay fast` }
-    if (measured && measured.vramMib - extra < measured.vramMib * MIN_VRAM_SHARE) {
-      return { kind: 'pause', why: `leaving ${gib(extra)} more VRAM free would make Basalt too slow` }
+    // Basalt sizes itself to the VRAM free when it starts: started again, it takes what the program left, minus the
+    // reserve. The reserve is the room the program gets to grow into; one that filled the VRAM may have spilled
+    // into shared memory, so it gets room for what it holds as well.
+    const reserve = ceilGib(VRAM_HEADROOM_MIB + (s.vramFreeMib < 512 ? s.programVramMib : 0))
+    if (reserve > MAX_EXTRA_RESERVE_MIB) return { kind: 'pause', why: `it needs about ${gib(reserve)} of VRAM free, more than Basalt can give and stay fast` }
+    if (measured) {
+      // What Basalt would get: what is free now plus what it frees itself, minus the reserve. Too little and it
+      // runs slowly, or refuses to start at all ("no VRAM is left for the expert cache").
+      const after = s.vramFreeMib + measured.vramMib - reserve
+      if (after < measured.vramMib * MIN_VRAM_SHARE) return { kind: 'pause', why: `Basalt would keep only ${gib(Math.max(0, after))} of VRAM, too little to run well` }
     }
-    changes.vramReserveMib = (profile.vramReserveMib ?? 1024) + extra
-    parts.push(`${gib(extra)} more VRAM left free`)
+    changes.vramReserveMib = reserve
+    parts.push(`${gib(reserve)} of VRAM kept free`)
   }
   if (ramShort) {
     // A GB of margin on the estimate: guessing low here means paging, which slows the whole PC.

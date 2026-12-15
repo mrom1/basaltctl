@@ -16,14 +16,22 @@ describe('planHandoff', () => {
     expect(planHandoff(profile, measured, { vramFreeMib: 8000, ramFreeMib: 20_000, programVramMib: 3700 })).toEqual({ kind: 'none' })
   })
 
-  it('leaves more VRAM free when VRAM is short, in whole GB', () => {
+  it('starts again keeping room to grow into when VRAM is short: Basalt shrinks to what the program left', () => {
     const plan = planHandoff(profile, measured, { vramFreeMib: 1200, ramFreeMib: 20_000, programVramMib: 3700 })
-    expect(plan).toMatchObject({ kind: 'adjust', changes: { vramReserveMib: 8192 + 2048 } })
+    // The reserve is the room to grow into, not on top of the profile's: Basalt takes what is free at its start.
+    expect(plan).toMatchObject({ kind: 'adjust', changes: { vramReserveMib: 3072 } })
   })
 
-  it('counts what a program that ran out of VRAM holds', () => {
+  it('gives a program that ran out of VRAM room for what it holds as well', () => {
     const plan = planHandoff(profile, measured, { vramFreeMib: 100, ramFreeMib: 20_000, programVramMib: 3000 })
-    expect(plan).toMatchObject({ kind: 'adjust', changes: { vramReserveMib: 8192 + 6144 } })
+    expect(plan).toMatchObject({ kind: 'adjust', changes: { vramReserveMib: 6144 } })
+  })
+
+  it('pauses when Basalt would keep too little VRAM to start well (it refuses to start at all below a point)', () => {
+    // Another program holds most of the card: started again, Basalt would get 0.5 + 9 - 3 = 6.5 GB of its usual 9.
+    const tight = { ...measured, vramMib: 9000 }
+    expect(planHandoff(profile, tight, { vramFreeMib: 500, ramFreeMib: 20_000, programVramMib: 200 })).toMatchObject({ kind: 'adjust' })
+    expect(planHandoff(profile, tight, { vramFreeMib: 0, ramFreeMib: 20_000, programVramMib: 1500 })).toMatchObject({ kind: 'pause' })
   })
 
   it('pauses rather than giving so much VRAM that Basalt gets slow', () => {

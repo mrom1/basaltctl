@@ -175,13 +175,13 @@ if (!app.requestSingleInstanceLock()) {
 
     const server = new ServerManager({
       getSettings: () => store.get(),
-      // With GPU handoff on, a model unloaded for another program reloads only with half the VRAM it usually
-      // takes free, and never asks for more than is free at its start (Basalt applies it to the first load too).
+      // A model unloaded for another program reloads only with half the VRAM it usually takes free, and never asks
+      // for more than is free at its start (Basalt applies it to the first load too, so a start is never refused).
+      // Set whenever the profile was measured, so GPU handoff turned on later still finds it.
       guardMib: (profile) => {
-        const s = store.get()
-        const m = s.measured[profile.id]
+        const m = store.get().measured[profile.id]
         const card = cardOf(profile.gpu)
-        if (!s.makeRoom.enabled || !m || !card) return null
+        if (!m || !card) return null
         const guard = Math.min(Math.round(m.vramMib * 0.5), card.memTotalMib - card.memUsedMib - 1024)
         return guard >= 1024 ? guard : null
       },
