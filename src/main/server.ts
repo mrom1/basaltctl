@@ -60,9 +60,30 @@ export class ServerManager {
     return this.state.status === 'starting' || this.state.status === 'ready' || this.state.status === 'stopping'
   }
 
+  /**
+   * Starts, stops and restarts run one after another. Two starts at once (the tray and the page, GPU
+   * handoff restoring a profile the user starts too) both passed the checks before the first Basalt
+   * listened: two basalt.exe ran, and the first was no longer known, so nothing stopped it. A stop during
+   * the checks did nothing. Now each waits for the one before.
+   */
+  private serial<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.ops.then(job, job)
+    this.ops = next.catch(() => undefined)
+    return next
+  }
+  private ops: Promise<unknown> = Promise.resolve()
+
   /** Starts a profile; a running server is stopped first. Problems end up in state.error. */
-  async start(profileId: string, reason: string | null = null): Promise<ServerState> {
-    if (this.isRunning()) await this.stop(reason ?? 'switching profile')
+  start(profileId: string, reason: string | null = null): Promise<ServerState> {
+    return this.serial(() => this.startNow(profileId, reason))
+  }
+
+  stop(reason: string | null = null): Promise<ServerState> {
+    return this.serial(() => this.stopNow(reason))
+  }
+
+  private async startNow(profileId: string, reason: string | null): Promise<ServerState> {
+    if (this.isRunning()) await this.stopNow(reason ?? 'switching profile')
     this.stopExternalPoll()
 
     const settings = this.deps.getSettings()
@@ -150,7 +171,7 @@ export class ServerManager {
     return this.getState()
   }
 
-  async stop(reason: string | null = null): Promise<ServerState> {
+  private async stopNow(reason: string | null): Promise<ServerState> {
     if (!this.child || !this.isRunning()) return this.getState()
     this.intentionalStop = true
     this.setState({ ...this.state, status: 'stopping', reason })
@@ -165,7 +186,11 @@ export class ServerManager {
    * hand): the process listening on the port is Basalt's Python server; its parent is
    * `basalt.exe serve`, which also owns the engine. Only basalt.exe and python.exe are ended.
    */
-  async stopExternal(): Promise<ServerState> {
+  stopExternal(): Promise<ServerState> {
+    return this.serial(() => this.stopExternalNow())
+  }
+
+  private async stopExternalNow(): Promise<ServerState> {
     const { status, port } = this.state
     if (status !== 'external' || port === null) return this.getState()
     const listener = await pidListeningOn(port)
