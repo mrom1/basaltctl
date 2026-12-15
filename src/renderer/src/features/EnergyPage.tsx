@@ -7,7 +7,7 @@ import { Button, Field, formatNumber, formatTokens, NumberInput, Section, Tabs, 
 import { useApp } from '../store'
 
 const METRICS: { id: Metric; label: string }[] = [
-  { id: 'energy', label: 'Energy' },
+  { id: 'energy', label: 'GPU energy' },
   { id: 'cost', label: 'Cost' },
   { id: 'tokens', label: 'Tokens' },
   { id: 'time', label: 'Running time' }
@@ -73,8 +73,8 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
           <thead>
             <tr>
               <th>{view.kind === 'year' ? 'Month' : view.kind === 'day' ? 'Hour' : 'Day'}</th>
-              <th className="num">Running</th><th className="num">Energy</th><th className="num">Electricity</th><th className="num">Avg power</th>
-              <th className="num">Prompt</th><th className="num">Written</th><th className="num">Requests</th><th className="num" title="Energy per 1,000 written tokens">Wh / 1k tokens</th>
+              <th className="num">Running</th><th className="num">GPU energy</th><th className="num">Electricity</th><th className="num">Avg GPU power</th>
+              <th className="num">Prompt</th><th className="num">Written</th><th className="num">Requests</th><th className="num" title="GPU energy per 1,000 written tokens">GPU Wh / 1k tokens</th>
             </tr>
           </thead>
           <tbody>
@@ -126,17 +126,17 @@ export function EnergyPage(): React.JSX.Element {
     <>
       <div className="hero">
         <div className="hero-cell">
-          <span className="label">Drawing now</span>
+          <span className="label">GPU drawing now</span>
           <span className={`hero-num${summary.liveWatts !== null ? ' live' : ''}`}>{summary.liveWatts === null ? '–' : Math.round(summary.liveWatts)}<span className="unit">W</span></span>
-          <span className="muted small mono">{summary.liveWatts === null ? 'Basalt is not running' : 'measured by the GPU'}</span>
+          <span className="muted small mono">{summary.liveWatts === null ? 'Basalt is not running' : 'the GPU only, not the rest of the PC'}</span>
         </div>
         <div className="hero-cell">
-          <span className="label">Today</span>
+          <span className="label">GPU energy today</span>
           <span className="hero-num">{formatNumber(today?.kwh ?? 0, 2)}<span className="unit">kWh</span></span>
           <span className="muted small mono">{money(today?.cost ?? 0)} · {formatTokens(today?.outputTokens ?? 0)} tokens written</span>
         </div>
         <div className="hero-cell">
-          <span className="label">Energy per million tokens</span>
+          <span className="label">GPU energy per million tokens</span>
           <span className="hero-num">{summary.whPerMillion === null ? '–' : formatNumber(summary.whPerMillion / 1000, 2)}<span className="unit">kWh</span></span>
           <span className="muted small mono">{summary.whPerMillion === null ? 'shown after 10,000 written tokens' : `${money((summary.whPerMillion / 1000) * e.pricePerKwh)} per million output tokens`}</span>
         </div>
@@ -145,7 +145,7 @@ export function EnergyPage(): React.JSX.Element {
       <Section label="Usage and cost">
         <table className="table">
           <thead>
-            <tr><th /><th className="num">Running</th><th className="num">Energy</th><th className="num">Electricity</th><th className="num">Prompt</th><th className="num">Written</th><th className="num">Same tokens at API prices</th></tr>
+            <tr><th /><th className="num">Running</th><th className="num">GPU energy</th><th className="num">Electricity</th><th className="num">Prompt</th><th className="num">Written</th><th className="num">Same tokens at API prices</th></tr>
           </thead>
           <tbody>
             {summary.periods.map((p) => (
