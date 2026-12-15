@@ -23,6 +23,8 @@ npm test; if ($LASTEXITCODE) { throw 'Tests failed.' }
 npm run typecheck; if ($LASTEXITCODE) { throw 'Type check failed.' }
 if (Test-Path dist) { Remove-Item -Recurse -Force dist }
 npm run dist; if ($LASTEXITCODE -or -not (Test-Path $exe)) { throw "Build failed: no $exe." }
+# The published versions update themselves to this build, on this PC, before anything is published.
+node tools/update-test.mjs; if ($LASTEXITCODE) { throw 'The update test failed; nothing was published.' }
 
 git tag $tag
 git push origin main

@@ -114,10 +114,13 @@ A version with a suffix (`npm version 0.2.0-preview.1 --no-git-tag-version`) is 
 only to copies with preview versions on. Diagnostics codes for testers: `node tools/diag-code.mjs` (see
 [docs/diagnostics.md](docs/diagnostics.md)).
 
-The script tests, builds `dist\basaltctl-<version>-portable.exe`, tags and pushes, and creates the GitHub release
-with the exe (`gh` must be logged in). Running copies pick it up from the release. The update path can be tried
-without publishing: `BASALTCTL_UPDATE_API=http://127.0.0.1:<port>` points the app at a local stand-in for the
-GitHub API (see `docs/verified.md`).
+The script tests, builds `dist\basaltctl-<version>-portable.exe`, runs the update test, tags and pushes, and creates
+the GitHub release with the exe (`gh` must be logged in). Running copies pick it up from the release.
+
+The update test, `node tools/update-test.mjs` (a few minutes, nothing leaves the PC): every published version, run
+hidden in its own folder, updates itself to the build in `dist\` from a local stand-in for GitHub's releases API
+(`BASALTCTL_UPDATE_API`); then the folder must hold just the exe under the right name, running the new version. An
+update is carried out by the old version's helper, so only the published exes show what users get.
 
 ## Known trade-offs
 
