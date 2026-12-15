@@ -259,3 +259,13 @@ Through the app (off-screen instance, a copy of a profile on a test port, a rena
 - Automatic with a second Basalt holding the remaining VRAM (1.1 GB free) and RAM getting short: Basalt started
   again with 3 GB of VRAM kept free and the light settings; 3.1 GB were free afterwards. When the program closed,
   the profile's own settings came back with the same VRAM use as before.
+
+## An exe updated by an older version renames itself (2026-12-15)
+
+The packaged portable exe of 0.3.0, copied as `basaltctl-0.1.0-portable.exe` into a folder with a space in its path,
+as an update by 0.1.0 or 0.2.0 leaves it (their helper swaps the file but keeps its name):
+
+- Started, it renamed itself to `basaltctl-0.3.0-portable.exe` before opening a window and ran again under that name
+  with its arguments and `--updated-from=<old path>`; the log has one `app.rename`, no unclean exit.
+- With a file of the new name already there: that file stayed untouched, the exe kept its name and ran; a second
+  start did not try again.

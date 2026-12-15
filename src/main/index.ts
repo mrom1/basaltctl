@@ -15,7 +15,7 @@ import { GpuSampler, gpuProcesses, vramByProgram } from './gpu'
 import { processTreeRamMib, ramMib } from './util/memory'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
-import { checkAppUpdate, cleanupAfterUpdate, portableExe, updatedFrom } from './selfUpdate'
+import { checkAppUpdate, cleanupAfterUpdate, portableExe, relaunchArgs, rightName, scheduleRename, updatedFrom } from './selfUpdate'
 import { checkUpdates } from './updates'
 import { ServerManager } from './server'
 import { SettingsStore } from './settingsStore'
@@ -77,6 +77,32 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId(app.isPackaged ? APP_ID : DEV_APP_ID)
+
+    // An exe that an older basaltctl updated keeps that version's release name (basaltctl-0.1.0-portable.exe running
+    // 0.3.0): it renames itself once, at the start, before anything runs. A helper renames it after this process
+    // and its launcher have exited and starts it again under the new name (start with Windows moves along, see
+    // --updated-from below). When the rename fails, it is not tried again for that path.
+    const exe = portableExe()
+    const renameSkip = join(dataDir, 'rename-failed.txt')
+    if (exe && process.argv.includes('--rename-failed')) {
+      log.warn('app.rename_failed', 'The exe could not be renamed to its version; keeping its name', { exe: basename(exe) })
+      writeFileSync(renameSkip, exe, 'utf8')
+    }
+    const target = exe ? rightName(exe, app.getVersion()) : null
+    const skipped = existsSync(renameSkip) && readFileSync(renameSkip, 'utf8') === exe
+    if (exe && target && !skipped && !process.argv.includes('--rename-failed')) {
+      try {
+        await scheduleRename(target, relaunchArgs(process.argv, null))
+        log.info('app.rename', `Renaming ${basename(exe)} to ${basename(target)}`)
+        log.flush(true)
+        rmSync(marker, { force: true })
+        quitting = true
+        app.quit()
+        return
+      } catch (e) {
+        log.warn('app.rename_failed', (e as Error).message)
+      }
+    }
 
     const location = resolveSettingsPath({
       argv: process.argv, env: process.env, isPackaged: app.isPackaged, execPath: process.execPath, cwd: process.cwd(),

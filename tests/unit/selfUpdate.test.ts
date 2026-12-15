@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseRunningPrograms } from '../../src/main/gpu'
-import { compareAppVersions, relaunchArgs, toAppReleases, updatedExePath, updatedFrom } from '../../src/main/selfUpdate'
+import { compareAppVersions, relaunchArgs, rightName, toAppReleases, updatedExePath, updatedFrom } from '../../src/main/selfUpdate'
 
 const release = (tag: string, extra: object = {}): never =>
   ({
@@ -53,6 +53,14 @@ describe('basaltctl releases', () => {
     expect(updatedExePath('D:\\Tools\\basaltctl.exe', '0.2.0')).toBe('D:\\Tools\\basaltctl.exe')
     expect(updatedExePath('D:\\Tools\\my basaltctl-0.1.0-portable.exe', '0.2.0')).toBe('D:\\Tools\\my basaltctl-0.1.0-portable.exe')
     expect(updatedExePath('D:\\Tools\\basaltctl-0.1.0-portable (1).exe', '0.2.0')).toBe('D:\\Tools\\basaltctl-0.1.0-portable (1).exe')
+  })
+
+  it('knows when an exe carries another version\'s release name (an older basaltctl updated it)', () => {
+    expect(rightName('D:\\Tools\\basaltctl-0.1.0-portable.exe', '0.3.0')).toBe('D:\\Tools\\basaltctl-0.3.0-portable.exe')
+    expect(rightName('D:\\Tools\\basaltctl-0.3.0-portable.exe', '0.3.0')).toBeNull()
+    expect(rightName('D:\\Tools\\BASALTCTL-0.3.0-PORTABLE.EXE', '0.3.0')).toBeNull()
+    expect(rightName('D:\\Tools\\basaltctl.exe', '0.3.0')).toBeNull()
+    expect(relaunchArgs(['exe', '--rename-failed', '--hidden'], null)).toEqual(['--hidden'])
   })
 
   it('reads the old path after an update that renamed the exe', () => {

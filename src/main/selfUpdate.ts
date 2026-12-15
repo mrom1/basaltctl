@@ -175,10 +175,55 @@ export async function scheduleSwap(args: string[]): Promise<void> {
   await access(pendingPath(exe))
   const version = await readFile(`${pendingPath(exe)}.json`, 'utf8').then((t) => (JSON.parse(t) as { version?: string }).version ?? null, () => null)
   const target = version ? updatedExePath(exe, version) : exe
+  await startHelper('update', SWAP_SCRIPT, exe, target, args)
+}
+
+/**
+ * The helper's script for a rename alone: an exe updated by an older version (which swapped the file but kept
+ * its name) takes its own version's name. On success the renamed exe starts with --updated-from=<old path>;
+ * when it cannot be renamed, the old one starts again with --rename-failed, so it does not try at every start.
+ */
+export const RENAME_SCRIPT = `param([int]$LauncherPid, [string]$Exe, [string]$Target, [string]$ArgsFile)
+$ErrorActionPreference = 'Stop'
+try { Wait-Process -Id $LauncherPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
+$renamed = $false
+if (-not (Test-Path -LiteralPath $Target)) {
+  for ($i = 0; $i -lt 60 -and -not $renamed; $i++) {
+    try { Move-Item -LiteralPath $Exe -Destination $Target; $renamed = $true } catch { Start-Sleep -Milliseconds 500 }
+  }
+}
+$argList = @(Get-Content -LiteralPath $ArgsFile -Encoding UTF8 | Where-Object { $_ -ne '' })
+Remove-Item -LiteralPath $ArgsFile -Force -ErrorAction SilentlyContinue
+if ($renamed) { $run = $Target; $flag = "--updated-from=$Exe" } else { $run = $Exe; $flag = '--rename-failed' }
+if ($flag -match '\\s') { $flag = '"' + $flag + '"' }
+$argList += $flag
+Start-Process -FilePath $run -ArgumentList $argList
+Start-Sleep -Seconds 5
+Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+`
+
+/**
+ * The name this exe should have, when it is named like a release download of another version (an older
+ * basaltctl updated it and kept the old name); null when the name is right or chosen by the user.
+ */
+export function rightName(exe: string, version: string): string | null {
+  const target = updatedExePath(exe, version)
+  return target.toLowerCase() === exe.toLowerCase() ? null : target
+}
+
+/** Starts the helper that renames the exe once this app (and its launcher) have exited. The caller quits right after. */
+export async function scheduleRename(target: string, args: string[]): Promise<void> {
+  const exe = portableExe()
+  if (!exe) throw new Error('Only the portable exe can rename itself.')
+  await startHelper('rename', RENAME_SCRIPT, exe, target, args)
+}
+
+/** Writes a helper script and its arguments to %TEMP% and starts it outside this app's job (see below). */
+async function startHelper(kind: string, scriptText: string, exe: string, target: string, args: string[]): Promise<void> {
   const stamp = Date.now()
-  const script = join(tmpdir(), `basaltctl-update-${stamp}.ps1`)
-  const argsFile = join(tmpdir(), `basaltctl-update-${stamp}.args`)
-  await writeFile(script, SWAP_SCRIPT, 'utf8')
+  const script = join(tmpdir(), `basaltctl-${kind}-${stamp}.ps1`)
+  const argsFile = join(tmpdir(), `basaltctl-${kind}-${stamp}.args`)
+  await writeFile(script, scriptText, 'utf8')
   // One argument per line, quoted when needed, so paths with spaces survive.
   await writeFile(argsFile, args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join('\r\n'), 'utf8')
   // The portable exe's launcher is this process's parent; it exits after the app and holds the file until then.
@@ -192,7 +237,7 @@ export async function scheduleSwap(args: string[]): Promise<void> {
     "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:BASALTCTL_HELPER; ProcessStartupInformation = $si };" +
     'Write-Output $r.ReturnValue'
   const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', create], { timeoutMs: 30_000, env: { ...process.env, BASALTCTL_HELPER: helper } })
-  if (r.stdout.trim() !== '0') throw new Error(`Could not start the update helper (WMI returned ${r.stdout.trim() || r.stderr.trim() || r.code}).`)
+  if (r.stdout.trim() !== '0') throw new Error(`Could not start the ${kind} helper (WMI returned ${r.stdout.trim() || r.stderr.trim() || r.code}).`)
 }
 
 /**
@@ -212,7 +257,7 @@ export function updatedFrom(argv: string[]): string | null {
 
 /** The arguments to restart with: the user's own (settings, user data, offscreen), plus a profile to resume. */
 export function relaunchArgs(argv: string[], resumeProfileId: string | null): string[] {
-  const keep = argv.slice(1).filter((a) => a.startsWith('--') && !a.startsWith('--resume-profile=') && !a.startsWith('--type=') && !a.startsWith('--updated-from='))
+  const keep = argv.slice(1).filter((a) => a.startsWith('--') && !a.startsWith('--resume-profile=') && !a.startsWith('--type=') && !a.startsWith('--updated-from=') && a !== '--rename-failed')
   return resumeProfileId ? [...keep, `--resume-profile=${resumeProfileId}`] : keep
 }
 
