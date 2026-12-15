@@ -1,5 +1,7 @@
-# Builds resources\icon.png (512 px) and resources\icon.ico (16-256 px) from resources\icon-source.svg,
-# Basalt's app mark (serve\web\mark.svg in a Basalt release). Windows PowerShell 5.1; needs Microsoft Edge.
+# Builds resources\icon.png (512 px) and resources\icon.ico (16-256 px) from resources\icon-source.svg:
+# Basalt's own icon (serve\web\favicon.svg in a Basalt release) with its dark-scheme colours written in, as
+# its favicon-32.png shows them; an .ico cannot follow the colour scheme. (mark.svg, the version on a dark
+# rounded square, read as a dark blob at taskbar and tray sizes.) Windows PowerShell 5.1; needs Microsoft Edge.
 #   powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
 $ErrorActionPreference = 'Stop'
 $resources = Join-Path $PSScriptRoot '..\resources' | Resolve-Path
