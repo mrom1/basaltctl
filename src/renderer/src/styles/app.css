@@ -455,3 +455,8 @@ input[type="number"].input { width: 150px; }
   white-space: nowrap; overflow: hidden;
 }
 .statusbar .right { margin-left: auto; }
+.update-mark {
+  -webkit-app-region: no-drag; background: none; border: 1px solid var(--accent-line); border-radius: 10px; color: var(--accent);
+  font: 11.5px/1 var(--font-mono); padding: 3px 8px; margin-left: 10px; cursor: pointer; white-space: nowrap;
+}
+.update-mark:hover { border-color: var(--accent); }

@@ -614,6 +614,8 @@ export interface Api {
   onMakeRoom(cb: (m: MakeRoomState) => void): () => void
   /** The update check basaltctl makes by itself shortly after it starts. */
   onAppUpdate(cb: (u: AppUpdateCheck) => void): () => void
+  /** The check for new Basalt releases basaltctl makes by itself (after the start, then every 6 hours). */
+  onBasaltUpdate(cb: (u: UpdateCheck) => void): () => void
   onDiag(cb: (s: DiagStatus) => void): () => void
 }
 
@@ -621,5 +623,6 @@ export const EventChannels = {
   settingsChanged: 'settings:changed',
   makeRoomChanged: 'make-room:changed',
   appUpdate: 'app-update:available',
+  basaltUpdate: 'basalt-update:checked',
   diagChanged: 'diag:changed'
 } as const

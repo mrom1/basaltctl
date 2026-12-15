@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
 import { Markdown } from '../components/Markdown'
 import { Button, errorText, Progress, Section } from '../components/ui'
-import { clearTask, setAppUpdate, useApp, useTaskLines } from '../store'
+import { clearTask, setAppUpdate, setBasaltUpdate, useApp, useTaskLines } from '../store'
 
 /** basaltctl's own updates, from its GitHub releases. */
 function AppUpdateSection(): React.JSX.Element {
@@ -91,6 +91,8 @@ export function UpdatesPage({ onInstalled }: { onInstalled: () => void }): React
   const refresh = async (): Promise<void> => {
     const [c, p] = await Promise.all([window.api.checkUpdates(), window.api.previousInstall()])
     setCheck(c)
+    // The title bar's mark follows this check too (it goes once the new release is installed).
+    if (!c.error) setBasaltUpdate(c)
     setPrevious(p)
     setNotes((n) => n ?? c.newer[0]?.version ?? c.latest?.version ?? null)
   }

@@ -103,6 +103,7 @@ const api: Api = {
   onSettings: (cb) => subscribe(EventChannels.settingsChanged, cb),
   onMakeRoom: (cb) => subscribe(EventChannels.makeRoomChanged, cb),
   onAppUpdate: (cb) => subscribe(EventChannels.appUpdate, cb),
+  onBasaltUpdate: (cb) => subscribe(EventChannels.basaltUpdate, cb),
   onDiag: (cb) => subscribe(EventChannels.diagChanged, cb)
 }
 

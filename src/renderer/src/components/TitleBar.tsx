@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { BasaltInstall } from '@shared/ipc'
 import mark from '../assets/basalt-mark.svg'
 import { STATUS_TEXT } from '../features/ServerPage'
-import { useApp } from '../store'
+import { basaltNewer, useApp } from '../store'
 
 export type PageId = 'server' | 'profiles' | 'models' | 'checks' | 'updates' | 'energy' | 'clients' | 'settings' | 'guide'
 
@@ -30,7 +30,9 @@ interface Props {
 export function TitleBar({ page, onPage, install, configured, onTour, onSetup, onReport }: Props): React.JSX.Element {
   const server = useApp((s) => s.server)
   const appUpdate = useApp((s) => s.appUpdate)
+  const basaltUpdate = useApp((s) => s.basaltUpdate)
   const diag = useApp((s) => s.diag)
+  const updates = !!appUpdate?.newer || basaltNewer(basaltUpdate, install?.version ?? null) !== null
   const [help, setHelp] = useState(false)
 
   useEffect(() => {
@@ -53,7 +55,7 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
         basaltctl
       </div>
       <span className="sep" />
-      <InstallState install={install} configured={configured} />
+      <InstallState install={install} configured={configured} newer={basaltNewer(basaltUpdate, install?.version ?? null)} onUpdates={() => onPage('updates')} />
       {server ? (
         <button className="server-chip" onClick={() => onPage('server')}>
           <span className={`dot ${server.status}`} />
@@ -69,9 +71,9 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
       ) : null}
       <nav className="nav">
         {PAGES.map((p) => (
-          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'updates' && appUpdate?.newer ? `basaltctl ${appUpdate.latest?.version} is available` : undefined}>
+          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'updates' && updates ? 'A new version is available' : undefined}>
             {p.label}
-            {p.id === 'updates' && appUpdate?.newer ? <span className="nav-badge" aria-label="update available" /> : null}
+            {p.id === 'updates' && updates ? <span className="nav-badge" aria-label="update available" /> : null}
           </button>
         ))}
       </nav>
@@ -90,13 +92,14 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
   )
 }
 
-function InstallState({ install, configured }: Pick<Props, 'install' | 'configured'>): React.JSX.Element {
+function InstallState({ install, configured, newer, onUpdates }: Pick<Props, 'install' | 'configured'> & { newer: string | null; onUpdates: () => void }): React.JSX.Element {
   if (!configured) return <span className="install"><span className="state">No Basalt folder set</span></span>
   if (!install) return <span className="install"><span className="state">Checking…</span></span>
   if (install.version) {
     return (
       <span className="install">
         Basalt <span className="state ok">· {install.version}</span>
+        {newer ? <button className="update-mark" onClick={onUpdates} title="Open Updates">v{newer} available</button> : null}
       </span>
     )
   }

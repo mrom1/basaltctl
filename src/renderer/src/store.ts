@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AppUpdateCheck, DiagStatus, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress } from '@shared/ipc'
+import type { AppUpdateCheck, DiagStatus, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress, UpdateCheck } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 
 const MAX_LOG = 5000
@@ -20,10 +20,15 @@ export interface AppState {
   overlay: boolean
   /** The latest basaltctl update check (the automatic one after start, or the user's). */
   appUpdate: AppUpdateCheck | null
+  /** The latest check for new Basalt releases (the automatic one, or the Updates page's). */
+  basaltUpdate: UpdateCheck | null
   diag: DiagStatus | null
 }
 
-let state: AppState = { settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false, done: null, note: null },overlay: false, appUpdate: null, diag: null }
+let state: AppState = {
+  settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false, done: null, note: null },
+  overlay: false, appUpdate: null, basaltUpdate: null, diag: null
+}
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<AppState>): void {
@@ -55,6 +60,16 @@ export function getApp(): AppState {
 
 export function setAppUpdate(appUpdate: AppUpdateCheck): void {
   set({ appUpdate })
+}
+
+export function setBasaltUpdate(basaltUpdate: UpdateCheck): void {
+  set({ basaltUpdate })
+}
+
+/** The newest Basalt release when it is newer than the one installed (the check's own reading of it), else null. */
+export function basaltNewer(u: UpdateCheck | null, installedVersion: string | null): string | null {
+  if (!u?.newer.length || !installedVersion || u.installed !== installedVersion.replace(/^v/i, '')) return null
+  return u.newer[0]?.version ?? null
 }
 
 export function setOverlay(overlay: boolean): void {
@@ -98,6 +113,7 @@ export async function startStore(): Promise<void> {
   })
   api.onMakeRoom((makeRoom) => set({ makeRoom }))
   api.onAppUpdate((appUpdate) => set({ appUpdate }))
+  api.onBasaltUpdate((basaltUpdate) => set({ basaltUpdate }))
   api.onDiag((diag) => set({ diag }))
 
   const [settings, server, log, makeRoom, diag] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState(), api.diagStatus()])

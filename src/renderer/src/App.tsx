@@ -81,7 +81,7 @@ export function App(): React.JSX.Element | null {
         {page === 'settings' ? <SettingsPage install={install} info={info} onReport={() => setReporting(true)} /> : null}
         {page === 'guide' ? <GuidePage onTour={() => setTour(true)} onSetup={() => setSetup(true)} /> : null}
       </main>
-      <StatusBar info={info} />
+      <StatusBar info={info} onUpdates={() => go('updates')} />
       {setup ? (
         <Setup
           onClose={() => {

@@ -16,6 +16,7 @@ import { processTreeRamMib, ramMib } from './util/memory'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
 import { checkAppUpdate, cleanupAfterUpdate, portableExe, updatedFrom } from './selfUpdate'
+import { checkUpdates } from './updates'
 import { ServerManager } from './server'
 import { SettingsStore } from './settingsStore'
 import { AppTray, attachCloseToTray } from './tray'
@@ -288,13 +289,22 @@ if (!app.requestSingleInstanceLock()) {
       }
     }
     void cleanupAfterUpdate(previousExe)
-    if (s.app.checkAppUpdates) {
-      setTimeout(() => {
-        void checkAppUpdate(app.getVersion(), store.get().app.previewUpdates).then((u) => {
-          if (u.newer) broadcast(EventChannels.appUpdate, u)
-        })
-      }, 8000)
+    // New versions of basaltctl and of Basalt, shortly after the start and every 6 hours (it often runs in the
+    // tray for days); the title bar and the status bar mark them.
+    const lookForUpdates = (): void => {
+      if (!store.get().app.checkAppUpdates) return
+      void checkAppUpdate(app.getVersion(), store.get().app.previewUpdates).then((u) => {
+        if (u.newer) broadcast(EventChannels.appUpdate, u)
+      })
+      const dir = store.get().basaltDir
+      if (dir) {
+        void inspectBasalt(dir).then((b) => (b.version ? checkUpdates(b.version.replace(/^v/i, '')) : null)).then((u) => {
+          if (u && !u.error) broadcast(EventChannels.basaltUpdate, u)
+        }, () => {})
+      }
     }
+    setTimeout(lookForUpdates, 8000)
+    setInterval(lookForUpdates, 6 * 3600_000)
 
     app.on('before-quit', (event) => {
       if (quitting) return
