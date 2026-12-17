@@ -4,8 +4,11 @@ import type { EnergySummary } from '@shared/ipc'
 import type { EnergyHour } from '@shared/settings'
 import { formatMoney } from '@shared/apiPricing'
 import { EnergyChart } from '../components/EnergyChart'
-import { Button, Field, formatNumber, formatTokens, NumberInput, Section, Tabs, TextInput } from '../components/ui'
+import { formatNumber, formatTokens, Section, Tabs } from '../components/ui'
 import { useApp } from '../store'
+import { ApiComparison } from './energy/ApiComparison'
+import { CpuSensorCard } from './energy/CpuSensorCard'
+import { EnergySetup } from './energy/EnergySetup'
 
 const METRICS: { id: Metric; label: string }[] = [
   { id: 'energy', label: 'GPU energy' },
@@ -104,10 +107,10 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
   )
 }
 
+/** The Energy page: setup, CPU sensor offer, live hero, usage table, API comparison and the history chart. */
 export function EnergyPage(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const [summary, setSummary] = useState<EnergySummary | null>(null)
-  const [confirmReset, setConfirmReset] = useState(false)
 
   useEffect(() => {
     const load = (): void => void window.api.energySummary().then(setSummary)
@@ -120,24 +123,29 @@ export function EnergyPage(): React.JSX.Element {
   const e = settings.energy
   const c = summary.currency
   const money = (v: number): string => formatMoney(v, c)
-  const setEnergy = (patch: Partial<typeof e>): Promise<unknown> => window.api.updateSettings({ energy: { ...e, ...patch } })
   const today = summary.periods[0]
+  const live = summary.liveWatts
+  const cpu = summary.liveCpuWatts
+  if (!today) return <div />
 
   return (
     <>
+      <EnergySetup />
+      <CpuSensorCard />
+
       <div className="hero">
         <div className="hero-cell">
-          <span className="label">GPU drawing now</span>
-          <span className={`hero-num${summary.liveWatts !== null ? ' live' : ''}`}>{summary.liveWatts === null ? '–' : Math.round(summary.liveWatts)}<span className="unit">W</span></span>
-          <span className="muted small mono">{summary.liveWatts === null ? 'Basalt is not running' : 'the GPU only, not the rest of the PC'}</span>
+          <span className="label">Drawing now</span>
+          <span className={`hero-num${live !== null ? ' live' : ''}`}>{live === null ? '–' : Math.round(cpu !== null ? live + cpu : live)}<span className="unit">W</span></span>
+          <span className="muted small mono">{live === null ? 'Basalt is not running' : cpu !== null ? `GPU ${Math.round(live)} W · CPU ${Math.round(cpu)} W` : 'GPU only · CPU not measured'}</span>
         </div>
         <div className="hero-cell">
-          <span className="label">GPU energy today</span>
-          <span className="hero-num">{formatNumber(today?.kwh ?? 0, 2)}<span className="unit">kWh</span></span>
-          <span className="muted small mono">{money(today?.cost ?? 0)} · {formatTokens(today?.outputTokens ?? 0)} tokens written</span>
+          <span className="label">Energy today</span>
+          <span className="hero-num">{formatNumber(today.kwh, 2)}<span className="unit">kWh</span></span>
+          <span className="muted small mono">{money(today.cost)} · {formatTokens(today.outputTokens)} tokens written</span>
         </div>
         <div className="hero-cell">
-          <span className="label">GPU energy per million tokens</span>
+          <span className="label">Energy per million tokens</span>
           <span className="hero-num">{summary.whPerMillion === null ? '–' : formatNumber(summary.whPerMillion / 1000, 2)}<span className="unit">kWh</span></span>
           <span className="muted small mono">{summary.whPerMillion === null ? 'shown after 10,000 written tokens' : `${money((summary.whPerMillion / 1000) * e.pricePerKwh)} per million output tokens`}</span>
         </div>
@@ -146,14 +154,16 @@ export function EnergyPage(): React.JSX.Element {
       <Section label="Usage and cost">
         <table className="table">
           <thead>
-            <tr><th /><th className="num">Running</th><th className="num">GPU energy</th><th className="num">Electricity</th><th className="num">Prompt</th><th className="num">Cached</th><th className="num">Written</th></tr>
+            <tr><th /><th className="num">Running</th><th className="num">Working</th><th className="num">GPU</th><th className="num">CPU</th><th className="num">Electricity</th><th className="num">Prompt</th><th className="num">Cached</th><th className="num">Written</th></tr>
           </thead>
           <tbody>
             {summary.periods.map((p) => (
               <tr key={p.label}>
                 <td>{p.label}</td>
                 <td className="num mono">{formatNumber(p.hours, 1)} h</td>
+                <td className="num mono">{formatNumber(p.busyHours, 1)} h</td>
                 <td className="num mono">{formatNumber(p.gpuKwh, 2)} kWh</td>
+                <td className="num mono">{p.cpuHours === 0 ? '–' : `${formatNumber(p.cpuKwh, 2)} kWh`}</td>
                 <td className="num mono accent">{money(p.cost)}</td>
                 <td className="num mono">{formatTokens(p.promptTokens)}</td>
                 <td className="num mono">{formatTokens(p.cachedTokens)}</td>
@@ -163,37 +173,15 @@ export function EnergyPage(): React.JSX.Element {
           </tbody>
         </table>
         <p className="muted small">
-          Energy is the GPU's own measured power while Basalt runs; the rest of the PC is not counted. Any other program on the same GPU at the same time is counted too.
-          Tokens come from Basalt's own counters. API prices: {money(e.apiInputPerM)} per million prompt tokens, {money(e.apiOutputPerM)} per million written.
+          Energy is the measured power of the GPU and, with the CPU sensor, of the CPU package (and memory, where the CPU reports it) while Basalt runs. The
+          mainboard, drives and fans have no power sensors and are not counted. Other programs using the GPU or CPU at the same time are counted too. Working
+          is the time a request was running.
         </p>
       </Section>
 
+      <ApiComparison summary={summary} />
+
       <History pricePerKwh={e.pricePerKwh} currency={c} />
-
-
-      <Section label="Prices">
-        <div className="form">
-          <Field label="Electricity price" hint="Per kWh."><NumberInput value={e.pricePerKwh} min={0} step={0.01} onChange={(v) => setEnergy({ pricePerKwh: v ?? 0 })} /></Field>
-          <Field label="Currency"><TextInput value={e.currency} onChange={(v) => setEnergy({ currency: v })} /></Field>
-          <Field label="API price, prompt" hint="Per million tokens, to compare with a paid API."><NumberInput value={e.apiInputPerM} min={0} step={0.1} onChange={(v) => setEnergy({ apiInputPerM: v ?? 0 })} /></Field>
-          <Field label="API price, output" hint="Per million tokens."><NumberInput value={e.apiOutputPerM} min={0} step={0.1} onChange={(v) => setEnergy({ apiOutputPerM: v ?? 0 })} /></Field>
-        </div>
-        <div className="row">
-          {confirmReset ? (
-            <>
-              <span className="note warn">Delete all recorded energy and token history?</span>
-              <Button kind="danger" onClick={async () => {
-                await window.api.resetEnergy()
-                setConfirmReset(false)
-                setSummary(await window.api.energySummary())
-              }}>Delete history</Button>
-              <Button kind="ghost" onClick={() => setConfirmReset(false)}>Keep it</Button>
-            </>
-          ) : (
-            <Button kind="ghost" onClick={() => setConfirmReset(true)}>Reset history</Button>
-          )}
-        </div>
-      </Section>
     </>
   )
 }
