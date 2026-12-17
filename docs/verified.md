@@ -269,3 +269,31 @@ as an update by 0.1.0 or 0.2.0 leaves it (their helper swaps the file but keeps 
   with its arguments and `--updated-from=<old path>`; the log has one `app.rename`, no unclean exit.
 - With a file of the new name already there: that file stayed untouched, the exe kept its name and ran; a second
   start did not try again.
+## CPU power and API prices (2026-12-17, Ryzen 9 9900X, RTX 5090, Windows 10 LTSC 2021)
+
+- **No CPU power without a driver here:** the `Energy Meter` counter set exists but has no instances on this AMD CPU
+  (it is an Intel/laptop thing); Basalt itself reports CPU load only, not watts. `systeminformation` has no CPU
+  power on Windows either.
+- **PawnIO 2.2.0** (`PawnIO_setup.exe -install -silent`) installs a signed kernel driver, service `PawnIO`, manual
+  start, running. Its device opens only for administrators: unelevated, `CreateFile` fails with error 5. It takes
+  plain IOCTLs (load a module 0x821, execute a function 0x841, device type 41394); no PawnIOLib.dll is needed.
+- **`AMDFamily17.bin` (modules 0.2.12)** reads `0xC0010299` (units: 0xA1000, 1/2^16 J per count) and the package
+  energy `0xC001029B`: 60-96 W package with Basalt serving. `RyzenSMU.bin` resolved the PM table (version 0x620205,
+  SMU 0x624F00) but `ioctl_update_pm_table` failed with error 1359, so the RAPL package counter is what is used.
+- **basaltctl-sensors** (LocalSystem service, auto start, `C:\Program Files\basaltctl-sensors`): installed and removed
+  through the same PowerShell `Start-Process -Verb RunAs` script the app runs, from an elevated context; removal
+  left PawnIO in place when the sensor had not installed it. An unelevated Node `net.connect` to
+  `\.\pipe\basaltctl-sensors` reads one JSON line a second; writing is refused (the pipe grants users read only).
+- In the app (throwaway `--settings`), the hero showed GPU 369 W + CPU 109 W while another program used Basalt; the
+  meter booked CPU energy per hour and per minute.
+- **Not run live:** the install and removal from the app's own buttons (each needs the user at the Windows prompt),
+  and "No" at that prompt (exit 1223, unit-tested).
+- **OpenRouter** `GET https://openrouter.ai/api/v1/models`: no key, 472 models, prices per token as decimal strings
+  (`prompt`, `completion`, `input_cache_read`, `input_cache_write`, `input_cache_write_1h`), long-prompt prices in
+  `overrides` (`min_prompt_tokens`), `-1` for variable pricing, `:batch`/`:tee`/`:free` variants, `is_open_weight`.
+  `qwen/qwen4-35b-a3b` is listed (no cache prices).
+- **Frankfurter** `GET https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR`: `{"amount":1.0,"base":"USD",
+  "date":"2026-12-16","rates":{"EUR":0.93423}}` (ECB reference rates, no key).
+- **Basalt's totals** (`serve/totals.py`): `reused` counts the prompt tokens served from cache, kept in
+  `<config>.totals.json` like `prompt`; Basalt's own price figure bills new prompt tokens at the cache-write price
+  and reused ones at the cache-hit price.
