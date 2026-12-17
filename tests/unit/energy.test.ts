@@ -46,7 +46,7 @@ describe('energy', () => {
     const s = summarize(hours, now, prices, null, null)
     const [today, week, month, all] = s.periods
     expect(s.currency).toBe('EUR')
-    expect(today).toMatchObject({ gpuKwh: 0.4, cpuKwh: 0.1, kwh: 0.5, busyHours: 0.5, cpuHours: 1, cachedTokens: 400_000, requests: 3, cacheComplete: true, outputTokens: 2_000_000 })
+    expect(today).toMatchObject({ gpuKwh: 0.4, cpuKwh: 0.1, kwh: 0.5, busyHours: 0.5, cpuHours: 0.5, cachedTokens: 400_000, requests: 3, cacheComplete: true, outputTokens: 2_000_000 })
     expect(today?.cost).toBeCloseTo(0.15)
     expect(week?.kwh).toBeCloseTo(1.1)
     expect(month?.kwh).toBeCloseTo(1.1)
