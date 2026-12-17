@@ -6,3 +6,6 @@ dist/
 
 # the settings file a dev run writes (a packaged exe writes it next to itself)
 .dev-data/
+
+# built by npm run sensors (sensors/build.mjs)
+resources/sensors/
