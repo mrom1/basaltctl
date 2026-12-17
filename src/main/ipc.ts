@@ -24,6 +24,7 @@ import { checkAppUpdate, downloadAppUpdate, relaunchArgs, scheduleSwap } from '.
 import { describeRepo, fileUrl, hfToken, parseHfLink } from './hf'
 import { defaultInstallDir, findInstalls, installBasalt, installCudaRuntime, installVcRuntime, modelSuggestions } from './install'
 import type { MakeRoomWatcher } from './makeRoom'
+import { fetchReasoning, readModelDefaults } from './modelDefaults'
 import { checkRemote, downloadPack, scanPacks, verifyPack } from './models'
 import { createPriceCatalog, fetchUsdRate } from './apiPrices'
 import { apiKeyFileFor, buildBasaltConfig, configPathFor, importBasaltConfig, serializeConfig, starterProfiles } from './profiles'
@@ -213,6 +214,17 @@ export function registerIpc(svc: Services): IpcHandle {
     const parsed = ProfileSchema.safeParse(input)
     return parsed.success ? serializeConfig(buildBasaltConfig(parsed.data)) : `Not valid yet:\n${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n')}`
   })
+  handle(Channels.profilesModelDefaults, async (_e, modelPath: string) => {
+    const dir = store.get().basaltDir
+    return dir ? readModelDefaults(dir, modelPath) : { sampling: {}, error: 'Choose the Basalt folder in Settings first.' }
+  })
+  handle(Channels.profilesReasoning, async (_e, profileId: string) => {
+    // This window's server running the profile, or a Basalt started elsewhere on the profile's port.
+    const s = server.getState()
+    const profile = store.get().profiles.find((p) => p.id === profileId)
+    const runs = (s.status === 'ready' && s.profileId === profileId) || (s.status === 'external' && s.port === profile?.port)
+    return runs && s.port !== null ? fetchReasoning(s.port, s.apiKey) : null
+  })
 
   // ---- Server
   handle(Channels.serverState, () => server.getState())
@@ -240,7 +252,8 @@ export function registerIpc(svc: Services): IpcHandle {
       settings: s,
       profile: s.profiles.find((p) => p.id === profileId) ?? null,
       gpu: svc.gpu.latest,
-      ownPort: server.isRunning() ? state.port : null
+      ownPort: server.isRunning() ? state.port : null,
+      externalPort: state.status === 'external' ? state.port : null
     })
   })
   handle(Channels.checksFix, async (_e, fix: string) => {
@@ -550,7 +563,7 @@ export function registerIpc(svc: Services): IpcHandle {
   handle(Channels.reportBuild, async (_e, input: ProblemReportInput): Promise<ProblemReport> => {
     const s = store.get()
     const state = server.getState()
-    const checks = await runChecks({ settings: s, profile: s.profiles.find((p) => p.id === s.activeProfileId) ?? null, gpu: svc.gpu.latest, ownPort: server.isRunning() ? state.port : null })
+    const checks = await runChecks({ settings: s, profile: s.profiles.find((p) => p.id === s.activeProfileId) ?? null, gpu: svc.gpu.latest, ownPort: server.isRunning() ? state.port : null, externalPort: state.status === 'external' ? state.port : null })
       .catch((e: Error) => [{ id: 'checks', label: 'Checks', status: 'fail' as const, detail: `Could not run: ${e.message}`, fix: null, fixLabel: null }])
     const parts = {
       input, system: await svc.systemInfo(), settings: s, server: state, runs: server.getRuns().slice(0, 2), checks,

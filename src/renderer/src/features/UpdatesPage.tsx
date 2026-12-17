@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
+import type { PreviousInstall, ReleaseInfo, UpdateCheck, UpdateResult } from '@shared/ipc'
 import { Markdown } from '../components/Markdown'
 import { Button, errorText, Progress, Section } from '../components/ui'
 import { clearTask, setAppUpdate, setBasaltUpdate, useApp, useTaskLines } from '../store'
@@ -81,10 +81,16 @@ function compare(a: string, b: string): number {
 export function UpdatesPage({ onInstalled }: { onInstalled: () => void }): React.JSX.Element {
   const task = useApp((s) => s.tasks['update'])
   const lines = useTaskLines('update')
+  const fixTask = useApp((s) => s.tasks['fix'])
+  const fixLines = useTaskLines('fix')
   const server = useApp((s) => s.server)
   const [check, setCheck] = useState<UpdateCheck | null>(null)
   const [previous, setPrevious] = useState<PreviousInstall | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** The last update or rollback put its release in place, but pip could not follow. */
+  const [packages, setPackages] = useState<UpdateResult | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [showLog, setShowLog] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [notes, setNotes] = useState<string | null>(null)
 
@@ -100,21 +106,42 @@ export function UpdatesPage({ onInstalled }: { onInstalled: () => void }): React
     void refresh()
   }, [])
 
-  const busy = !!task && !task.done
-  const install = async (r: ReleaseInfo): Promise<void> => {
+  const busy = (!!task && !task.done) || retrying
+  const run = async (job: () => Promise<UpdateResult>): Promise<void> => {
     setError(null)
+    setPackages(null)
+    setShowLog(false)
     clearTask('update')
+    clearTask('fix')
     try {
-      await window.api.installRelease(r.version)
+      const result = await job()
+      if (result.packagesError) setPackages(result)
       onInstalled()
     } catch (e) {
       setError(errorText(e))
     }
     await refresh()
   }
+  const install = (r: ReleaseInfo): Promise<void> => run(() => window.api.installRelease(r.version))
+  const retryPackages = async (): Promise<void> => {
+    setRetrying(true)
+    setShowLog(false)
+    clearTask('fix')
+    try {
+      await window.api.runFix('install-venv')
+      setPackages(null)
+    } catch (e) {
+      setPackages((p) => (p ? { ...p, packagesError: errorText(e) } : p))
+    } finally {
+      setRetrying(false)
+    }
+  }
 
   const running = server?.status === 'ready' || server?.status === 'starting'
   const installed = check?.installed ?? null
+  // The output of the last pip run: the retry's when there was one, else the update's.
+  const log = fixLines.length ? fixLines : lines
+  const failed = !!error || !!packages
 
   return (
     <>
@@ -126,32 +153,34 @@ export function UpdatesPage({ onInstalled }: { onInstalled: () => void }): React
           <span className="muted">Previous</span><span className="mono">{previous ? `v${previous.version} (kept for rollback)` : 'none'}</span>
         </div>
         {check?.error ? <div className="banner err">{check.error}</div> : null}
-        {error ? <div className="banner err">{error}</div> : null}
-        {check && installed && check.newer.length === 0 && !check.error ? <div className="note ok">Basalt is up to date.</div> : null}
+        {check && installed && check.newer.length === 0 && !check.error && !failed && !busy ? <div className="note ok">Basalt is up to date.</div> : null}
         {running && (check?.newer.length || previous) ? <div className="note warn">Basalt is running. Updating stops it and starts it again afterwards.</div> : null}
-        {task && task.task === 'update' ? (
+        {busy ? (
           <>
-            <Progress task={task} />
-            {busy ? <pre className="code tail">{lines.slice(-8).join('\n')}</pre> : null}
+            <Progress task={retrying ? fixTask : task} />
+            <pre className="code tail">{log.slice(-8).join('\n')}</pre>
           </>
         ) : null}
+        {!busy && error ? <div className="note err">{error}</div> : null}
+        {!busy && packages ? (
+          <div className="note warn">
+            Basalt v{packages.version} is installed, but its Python packages could not be updated: {packages.packagesError} Basalt may not start until they are.
+          </div>
+        ) : null}
+        {!busy && failed && log.length ? (
+          <div className="row" style={{ marginTop: 8 }}>
+            {packages ? <Button onClick={retryPackages}>Retry the packages</Button> : null}
+            <Button kind="ghost" onClick={() => setShowLog(!showLog)}>{showLog ? 'Hide output' : 'Show output'}</Button>
+          </div>
+        ) : null}
+        {!busy && failed && showLog ? <pre className="code tail">{log.slice(-40).join('\n')}</pre> : null}
         <div className="row">
           {check?.newer[0] ? <Button disabled={busy} onClick={() => install(check.newer[0] as ReleaseInfo)}>Update to v{check.newer[0].version}</Button> : null}
-          {previous ? <Button kind="ghost" disabled={busy} onClick={async () => {
-            setError(null)
-            clearTask('update')
-            try {
-              await window.api.rollback()
-              onInstalled()
-            } catch (e) {
-              setError(errorText(e))
-            }
-            await refresh()
-          }}>Go back to v{previous.version}</Button> : null}
+          {previous ? <Button kind="ghost" disabled={busy} onClick={() => run(() => window.api.rollback())}>Go back to v{previous.version}</Button> : null}
         </div>
         <p className="muted small">
           An update downloads the Windows release, swaps bin, serve, tools, data and docs, and keeps .venv, your configs and models. The replaced version is kept for one-click rollback. When
-          requirements.txt changes, the Python packages are updated too.
+          its pinned packages change (requirements.txt, or pyproject.toml from 0.8.0), the Python packages are updated too.
         </p>
       </Section>
 

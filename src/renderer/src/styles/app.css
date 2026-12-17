@@ -90,7 +90,20 @@ button { font: inherit; color: inherit; }
 .input:focus { border-color: var(--basalt-500); }
 select.input { padding-right: 28px; max-width: 520px; }
 textarea.input { width: 100%; resize: vertical; }
-input[type="number"].input { width: 150px; }
+/* Number fields: the browser's spinner is hidden; a slim stepper of the app's own shows on hover and focus. */
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.number-input { position: relative; display: inline-flex; width: 150px; }
+.number-input .input { width: 100%; padding-right: 28px; }
+.number-step {
+  position: absolute; top: 1px; right: 1px; bottom: 1px; width: 22px; display: flex; flex-direction: column;
+  border-left: 1px solid var(--line); border-radius: 0 5px 5px 0; overflow: hidden; opacity: 0; transition: opacity .12s;
+}
+.number-input:hover .number-step, .number-input:focus-within .number-step { opacity: 1; }
+.number-step button { flex: 1; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--fg-3); cursor: pointer; }
+.number-step button + button { border-top: 1px solid var(--line); }
+.number-step button:hover:not(:disabled) { color: var(--fg); background: var(--basalt-700); }
+.number-step button:disabled { opacity: .35; cursor: default; }
+.number-step svg { width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .form { display: grid; grid-template-columns: 200px 1fr; gap: 14px 24px; align-items: start; max-width: 1000px; }
 .field-row { display: contents; }
@@ -329,6 +342,8 @@ input[type="number"].input { width: 150px; }
 .running-vram .bar, .running-vram .bar-fill { display: block; }
 .running-row.on .bar-fill { background: var(--accent); }
 .nav-badge { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 5px; vertical-align: 6px; }
+.nav-badge.fail { background: var(--err); }
+.nav-badge.warn { background: var(--warn); }
 
 /* ---- Help menu in the title bar ---- */
 .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }

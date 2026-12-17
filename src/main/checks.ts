@@ -5,6 +5,7 @@ import type { CheckResult, GpuSample } from '@shared/ipc'
 import type { Profile, Settings } from '@shared/settings'
 import { inspectBasalt } from './basalt'
 import { vcRuntimePresent } from './install'
+import { parseRequirements, readRequirements } from './requirements'
 import { run } from './util/exec'
 import { isPortFree } from './util/net'
 
@@ -44,17 +45,6 @@ async function findDirWith(dirs: string[], names: string[]): Promise<string | nu
   return null
 }
 
-/** `name==version` pins from a requirements file; comments and other lines are skipped. */
-export function parseRequirements(text: string): { name: string; version: string }[] {
-  const out: { name: string; version: string }[] = []
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/#.*/, '').trim()
-    const m = /^([A-Za-z0-9._-]+)\s*==\s*([^\s;]+)/.exec(line)
-    if (m?.[1] && m[2]) out.push({ name: m[1], version: m[2] })
-  }
-  return out
-}
-
 /** Driver branch from "617.42" → 617. */
 export function driverMajor(version: string): number | null {
   const m = /^(\d+)\./.exec(version.trim())
@@ -67,6 +57,8 @@ export interface CheckContext {
   gpu: GpuSample[]
   /** The port basaltctl's own server holds now, if any. */
   ownPort: number | null
+  /** The port of a Basalt this app did not start (another basaltctl window, or started by hand), if one answers. */
+  externalPort: number | null
 }
 
 export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
@@ -116,6 +108,8 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
   if (profile) {
     if (ctx.ownPort === profile.port) {
       out.push(result('port', `Port ${profile.port}`, 'ok', "In use by basaltctl's running server."))
+    } else if (ctx.externalPort === profile.port) {
+      out.push(result('port', `Port ${profile.port}`, 'ok', 'In use by a Basalt that is already running (another basaltctl window, or started by hand).'))
     } else {
       const free = await isPortFree(profile.port, profile.lan ? '0.0.0.0' : '127.0.0.1')
       out.push(free ? result('port', `Port ${profile.port}`, 'ok', 'Free.') : result('port', `Port ${profile.port}`, 'fail', 'Another program listens on it. Pick another port in the profile.'))
@@ -136,7 +130,7 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
   const card = ctx.gpu.find((g) => g.index === (profile?.gpu ?? 0)) ?? ctx.gpu[0]
   if (card) {
     const freeGib = (card.memTotalMib - card.memUsedMib) / 1024
-    const ours = ctx.ownPort !== null
+    const ours = ctx.ownPort !== null || ctx.externalPort !== null
     const status = !ours && freeGib < 16 ? 'warn' : 'info'
     out.push(result('vram', 'Free VRAM', status, `${freeGib.toFixed(1)} of ${(card.memTotalMib / 1024).toFixed(1)} GiB free${ours ? ' (Basalt is running)' : ''}.${status === 'warn' ? ' Other programs hold VRAM: Basalt keeps fewer experts on the card and decodes slower.' : ''}`))
   }
@@ -159,14 +153,11 @@ export async function runChecks(ctx: CheckContext): Promise<CheckResult[]> {
 async function checkVenv(dir: string): Promise<CheckResult> {
   const python = join(dir, '.venv', 'Scripts', 'python.exe')
   if (!(await exists(python))) {
-    return result('venv', 'Python environment', 'fail', `No .venv in ${dir}. basalt serve needs Python 3.12+ with requirements.txt installed there. Without a Python on this PC, a portable one goes into ${dir}\\python (no installer, nothing on PATH).`, 'install-venv', 'Set up Python')
+    return result('venv', 'Python environment', 'fail', `No .venv in ${dir}. basalt serve needs Python 3.12+ with Basalt's packages installed there. Without a Python on this PC, a portable one goes into ${dir}\\python (no installer, nothing on PATH).`, 'install-venv', 'Set up Python')
   }
-  let pins: { name: string; version: string }[] = []
-  try {
-    pins = parseRequirements(await readFile(join(dir, 'requirements.txt'), 'utf8'))
-  } catch {
-    return result('venv', 'Python environment', 'warn', 'No requirements.txt to compare against.')
-  }
+  const reqs = await readRequirements(dir)
+  if (!reqs) return result('venv', 'Python environment', 'warn', 'No requirements.txt or pyproject.toml to compare against.')
+  const pins = parseRequirements(reqs.specs.join('\n'))
   const script = `import importlib.metadata as m, json, sys\nout = {}\nfor n in sys.argv[1:]:\n    try: out[n] = m.version(n)\n    except Exception: out[n] = None\nprint(json.dumps(out))`
   const r = await run(python, ['-I', '-c', script, ...pins.map((p) => p.name)], { timeoutMs: 30_000 })
   if (r.code !== 0) return result('venv', 'Python environment', 'fail', `The .venv's Python did not run: ${r.stderr.trim() || r.spawnError}`, 'install-venv', 'Recreate .venv')
@@ -174,7 +165,7 @@ async function checkVenv(dir: string): Promise<CheckResult> {
   const wrong = pins.filter((p) => installed[p.name] !== p.version).map((p) => `${p.name} ${installed[p.name] ?? 'missing'} (needs ${p.version})`)
   return wrong.length
     ? result('venv', 'Python environment', 'fail', `Out of date: ${wrong.join(', ')}.`, 'install-venv', 'Install requirements')
-    : result('venv', 'Python environment', 'ok', `${pins.length} packages match requirements.txt.`)
+    : result('venv', 'Python environment', 'ok', `${pins.length} packages match ${reqs.file}.`)
 }
 
 /** Basalt loads FFmpeg 6-9's shared DLLs from beside basalt.exe or PATH (never the current directory). */

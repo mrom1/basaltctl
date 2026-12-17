@@ -9,8 +9,8 @@ const MARK: Record<CheckResult['status'], string> = { ok: 'OK', warn: 'Warning',
 export const INSTALL_FIXES = ['install-vcredist', 'install-cuda', 'install-venv']
 
 /**
- * Check results with their fix buttons and the running fix's progress and output. Shared by the
- * Checks page and the setup.
+ * Check results with their fix buttons and the running fix's progress and output. Shared by Settings →
+ * Checks and the setup.
  */
 export function CheckList({ results, onRecheck }: { results: CheckResult[] | null; onRecheck: () => Promise<void> }): React.JSX.Element {
   const task = useApp((s) => s.tasks['fix'])
@@ -33,12 +33,9 @@ export function CheckList({ results, onRecheck }: { results: CheckResult[] | nul
   return (
     <>
       {error ? <div className="banner err">{error}</div> : null}
-      {running ? (
-        <>
-          <Progress task={task} />
-          <pre className="code tail">{lines.slice(-10).join('\n')}</pre>
-        </>
-      ) : null}
+      {running ? <Progress task={task} /> : null}
+      {/* A failed fix keeps its output: the error names the cause, the lines show where it came from. */}
+      {(running || error) && lines.length ? <pre className="code tail">{lines.slice(-10).join('\n')}</pre> : null}
       <div className="checks">
         {results?.map((r, i) => (
           <div key={`${r.id}-${i}`} className={`check ${r.status}`}>

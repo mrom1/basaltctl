@@ -11,6 +11,25 @@ export const VISION_MODES = ['off', 'dynamic', 'cpu'] as const
 
 const engineValue = z.union([z.string(), z.number(), z.boolean()])
 
+/** Basalt's effort levels for `reasoning-effort`; `none` is thinking off. Which ones a model has comes from its template. */
+export const REASONING_EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+/**
+ * Default sampling for requests that leave a field out (a client's own value wins). Null: the model file's
+ * default, else Basalt's. Ranges are Basalt's (docs/configuration/sampling.md).
+ */
+export const SamplingSchema = z.looseObject({
+  temperature: z.number().min(0).nullable().default(null),
+  topP: z.number().gt(0).max(1).nullable().default(null),
+  topK: z.number().int().min(-1).nullable().default(null),
+  minP: z.number().min(0).max(1).nullable().default(null),
+  repetitionPenalty: z.number().gt(0).nullable().default(null),
+  /** The thinking block's temperature; `temperature` applies after it. A server option in Basalt's config. */
+  thinkingTemperature: z.number().min(0).nullable().default(null)
+})
+export type Sampling = z.infer<typeof SamplingSchema>
+export const NO_SAMPLING: Sampling = { temperature: null, topP: null, topK: null, minP: null, repetitionPenalty: null, thinkingTemperature: null }
+
 export const ProfileSchema = z.looseObject({
   id: z.string().min(1),
   name: z.string().trim().min(1, 'name is empty'),
@@ -33,6 +52,11 @@ export const ProfileSchema = z.looseObject({
   port: z.number().int().min(1).max(65535).default(8090),
   /** Listen on the network (0.0.0.0) with the API key from settings. */
   lan: z.boolean().default(false),
+  sampling: SamplingSchema.default({ ...NO_SAMPLING }),
+  /** Effort for requests that name none; null: the template's default. `none` turns thinking off by default. */
+  reasoningEffort: z.enum(REASONING_EFFORTS).nullable().default(null),
+  /** Thinking budget in tokens for requests that name none; null or 0: no budget. */
+  reasoningBudgetTokens: z.number().int().min(0).nullable().default(null),
   /** Further engine flags for the model entry, by name without dashes (Basalt's config keys). */
   extra: z.record(z.string(), engineValue).default({})
 })

@@ -1,9 +1,10 @@
 import { access, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { PreviousInstall, ReleaseInfo, UpdateCheck } from '@shared/ipc'
+import type { PreviousInstall, ReleaseInfo, UpdateCheck, UpdateResult } from '@shared/ipc'
 import type { Report } from './fixes'
 import { installVenv } from './fixes'
 import { LEGACY_BASALT_ITEMS } from './legacy'
+import { readRequirements } from './requirements'
 import { downloadVerified, extractZip, getJson } from './util/download'
 
 const REPO = 'jesdga95/basalt'
@@ -88,7 +89,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /** What a Windows release archive holds at its top level (Basalt 0.7.x). */
-const RELEASE_ITEMS = ['bin', 'serve', 'tools', 'data', 'docs', 'requirements.txt', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES']
+const RELEASE_ITEMS = ['bin', 'serve', 'tools', 'data', 'docs', 'requirements.txt', 'pyproject.toml', 'uv.lock', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES']
 
 /** The items of the installed release: the known release items and anything the incoming one also has. */
 async function currentReleaseItems(basaltDir: string, incoming: string[]): Promise<string[]> {
@@ -173,10 +174,27 @@ export async function carryOverAddedDlls(fromBin: string, toBin: string): Promis
   return carried
 }
 
-export interface InstallOutcome {
-  version: string
+export interface InstallOutcome extends UpdateResult {
   requirementsChanged: boolean
   packFormatChanged: boolean
+}
+
+/** Basalt's package pins in a folder, comparable across the requirements.txt (0.7) and pyproject.toml (0.8) layouts. */
+async function packageSpecs(dir: string): Promise<string> {
+  return JSON.stringify((await readRequirements(dir))?.specs ?? [])
+}
+
+/**
+ * Brings the venv to the new release's packages. The release is already in place by then, so a pip failure
+ * does not fail the update: it comes back as the error to show beside the installed version.
+ */
+async function updatePackages(basaltDir: string, report: Report): Promise<string | null> {
+  try {
+    await installVenv(basaltDir, (m) => report(m, null))
+    return null
+  } catch (error) {
+    return (error as Error).message
+  }
 }
 
 /** Downloads a release, swaps it in, keeps the old one for rollback, and updates the venv if needed. */
@@ -199,7 +217,7 @@ export async function installRelease(basaltDir: string, release: ReleaseInfo, in
 
     const read = (p: string): Promise<string> => readFile(p, 'utf8').catch(() => '')
     const [oldReq, newReq, oldFmt, newFmt] = await Promise.all([
-      read(join(basaltDir, 'requirements.txt')), read(join(root, 'requirements.txt')),
+      packageSpecs(basaltDir), packageSpecs(root),
       read(join(basaltDir, 'docs', 'basalt-file-changelog.md')), read(join(root, 'docs', 'basalt-file-changelog.md'))
     ])
 
@@ -208,22 +226,21 @@ export async function installRelease(basaltDir: string, release: ReleaseInfo, in
     await swapInstall(basaltDir, root, incoming, await currentReleaseItems(basaltDir, incoming), installed)
     await carryOverAddedDlls(join(basaltDir, PREVIOUS, 'bin'), join(basaltDir, 'bin'))
 
-    const requirementsChanged = oldReq.trim() !== newReq.trim()
-    if (requirementsChanged) await installVenv(basaltDir, (m, f) => report(m, f === 1 ? 0.99 : null))
+    const requirementsChanged = oldReq !== newReq
+    const packagesError = requirementsChanged ? await updatePackages(basaltDir, report) : null
     report(`Basalt ${release.version} installed`, 1)
-    return { version: release.version, requirementsChanged, packFormatChanged: oldFmt.trim() !== newFmt.trim() }
+    return { version: release.version, packagesError, requirementsChanged, packFormatChanged: oldFmt.trim() !== newFmt.trim() }
   } finally {
     await rm(work, { recursive: true, force: true })
   }
 }
 
 /** Swaps the saved previous install back in; the one it replaces becomes the new "previous". */
-export async function rollback(basaltDir: string, installed: string, report: Report): Promise<string> {
+export async function rollback(basaltDir: string, installed: string, report: Report): Promise<UpdateResult> {
   const prevDir = join(basaltDir, PREVIOUS)
   const manifest = await readManifest(prevDir)
   if (!manifest) throw new Error('There is no previous Basalt version to go back to.')
-  const read = (p: string): Promise<string> => readFile(p, 'utf8').catch(() => '')
-  const oldReq = await read(join(basaltDir, 'requirements.txt'))
+  const oldReq = await packageSpecs(basaltDir)
 
   // Stage the saved install outside PREVIOUS, since the swap rebuilds that folder.
   const staged = join(basaltDir, WORK, 'rollback')
@@ -240,9 +257,8 @@ export async function rollback(basaltDir: string, installed: string, report: Rep
   } finally {
     await rm(join(basaltDir, WORK), { recursive: true, force: true })
   }
-  if (oldReq.trim() !== (await read(join(basaltDir, 'requirements.txt'))).trim()) {
-    await installVenv(basaltDir, (m) => report(m, null))
-  }
+  const requirementsChanged = oldReq !== (await packageSpecs(basaltDir))
+  const packagesError = requirementsChanged ? await updatePackages(basaltDir, report) : null
   report(`Back on Basalt ${manifest.version}`, 1)
-  return manifest.version
+  return { version: manifest.version, packagesError }
 }

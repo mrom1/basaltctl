@@ -2,24 +2,28 @@ import { useEffect, useState } from 'react'
 import type { BasaltInstall } from '@shared/ipc'
 import mark from '../assets/basalt-mark.svg'
 import { STATUS_TEXT } from '../features/ServerPage'
-import { basaltNewer, useApp } from '../store'
+import { basaltNewer, useApp, useSettingsMarks } from '../store'
 
-export type PageId = 'server' | 'profiles' | 'models' | 'checks' | 'updates' | 'energy' | 'clients' | 'settings' | 'guide'
+export const MARK_TITLE = { fail: 'A startup check found a problem', warn: 'A startup check has a warning', update: 'A new version is available' } as const
+
+export type PageId = 'server' | 'profiles' | 'models' | 'clients' | 'energy' | 'settings' | 'guide'
+/** The parts of the Settings page, each with its own entry in its side menu. */
+export type SettingsTab = 'general' | 'checks' | 'updates' | 'handoff' | 'network' | 'diagnostics'
+/** Where a link goes: a page, or a part of Settings. */
+export type Target = PageId | `settings:${SettingsTab}`
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: 'server', label: 'Server' },
   { id: 'profiles', label: 'Profiles' },
   { id: 'models', label: 'Models' },
-  { id: 'checks', label: 'Checks' },
-  { id: 'updates', label: 'Updates' },
-  { id: 'energy', label: 'Energy' },
   { id: 'clients', label: 'Clients' },
+  { id: 'energy', label: 'Energy' },
   { id: 'settings', label: 'Settings' }
 ]
 
 interface Props {
   page: PageId
-  onPage(page: PageId): void
+  onPage(target: Target): void
   install: BasaltInstall | null
   configured: boolean
   onTour(): void
@@ -29,10 +33,9 @@ interface Props {
 
 export function TitleBar({ page, onPage, install, configured, onTour, onSetup, onReport }: Props): React.JSX.Element {
   const server = useApp((s) => s.server)
-  const appUpdate = useApp((s) => s.appUpdate)
   const basaltUpdate = useApp((s) => s.basaltUpdate)
   const diag = useApp((s) => s.diag)
-  const updates = !!appUpdate?.newer || basaltNewer(basaltUpdate, install?.version ?? null) !== null
+  const settingsMark = useSettingsMarks(install?.version ?? null).page
   const [help, setHelp] = useState(false)
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
         basaltctl
       </div>
       <span className="sep" />
-      <InstallState install={install} configured={configured} newer={basaltNewer(basaltUpdate, install?.version ?? null)} onUpdates={() => onPage('updates')} />
+      <InstallState install={install} configured={configured} newer={basaltNewer(basaltUpdate, install?.version ?? null)} onUpdates={() => onPage('settings:updates')} />
       {server ? (
         <button className="server-chip" onClick={() => onPage('server')}>
           <span className={`dot ${server.status}`} />
@@ -65,15 +68,15 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
         </button>
       ) : null}
       {diag?.on && diag.code ? (
-        <button className="diag-chip" onClick={() => onPage('settings')} title={`Detailed logs go to the developer (${diag.code.host}) as ${diag.code.name} until ${diag.code.exp}. Click to see or turn off.`}>
+        <button className="diag-chip" onClick={() => onPage('settings:diagnostics')} title={`Detailed logs go to the developer (${diag.code.host}) as ${diag.code.name} until ${diag.code.exp}. Click to see or turn off.`}>
           Diagnostics on
         </button>
       ) : null}
       <nav className="nav">
         {PAGES.map((p) => (
-          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'updates' && updates ? 'A new version is available' : undefined}>
+          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'settings' && settingsMark ? MARK_TITLE[settingsMark] : undefined}>
             {p.label}
-            {p.id === 'updates' && updates ? <span className="nav-badge" aria-label="update available" /> : null}
+            {p.id === 'settings' && settingsMark ? <span className={`nav-badge ${settingsMark}`} aria-label={MARK_TITLE[settingsMark]} /> : null}
           </button>
         ))}
       </nav>
@@ -99,7 +102,7 @@ function InstallState({ install, configured, newer, onUpdates }: Pick<Props, 'in
     return (
       <span className="install">
         Basalt <span className="state ok">· {install.version}</span>
-        {newer ? <button className="update-mark" onClick={onUpdates} title="Open Updates">v{newer} available</button> : null}
+        {newer ? <button className="update-mark" onClick={onUpdates} title="Open Settings → Updates">v{newer} available</button> : null}
       </span>
     )
   }

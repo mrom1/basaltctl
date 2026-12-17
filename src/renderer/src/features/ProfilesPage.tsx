@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { PackInfo } from '@shared/ipc'
-import { KV_FORMATS, VISION_MODES, type Measured, type Profile } from '@shared/settings'
+import type { ModelDefaults, PackInfo, ReasoningInfo } from '@shared/ipc'
+import { KV_FORMATS, NO_SAMPLING, REASONING_EFFORTS, VISION_MODES, type Measured, type Profile, type Sampling } from '@shared/settings'
 import { Button, Copyable, errorText, Field, formatBytes, NumberInput, Progress, Section, Select, TextInput, Toggle } from '../components/ui'
 import { clearTask, useApp, useTaskLines } from '../store'
 
@@ -21,7 +21,8 @@ function newProfile(model: string): Profile {
   const alias = (model.split(/[\\/]/).pop() ?? 'model').replace(/\.basalt$/i, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'model'
   return {
     id: crypto.randomUUID(), name: 'New profile', model, alias, gpu: 0, kv: 'int8', maxContext: 262_144, maxRunning: 4,
-    vramReserveMib: null, conversationCacheMib: null, pleIo: 'direct', vision: 'off', idleUnloadS: null, port: 8090, lan: false, extra: {}
+    vramReserveMib: null, conversationCacheMib: null, pleIo: 'direct', vision: 'off', idleUnloadS: null, port: 8090, lan: false,
+    sampling: { ...NO_SAMPLING }, reasoningEffort: null, reasoningBudgetTokens: null, extra: {}
   }
 }
 
@@ -276,6 +277,8 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
 
       {!isNew ? <OnThisPc measured={measured} running={running} ngramInRam={saved?.pleIo === 'ram'} /> : null}
 
+      <SamplingSection draft={draft} setDraft={setDraft} />
+
       <details className="advanced">
         <summary>Advanced</summary>
         <div className="form" style={{ marginTop: 18 }}>
@@ -314,6 +317,84 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
       {!isNew ? <BenchmarkSection profile={draft} /> : null}
     </>
   )
+}
+
+const EFFORT_LABELS: Record<string, string> = { none: 'Off (no thinking)', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+
+/**
+ * Sampling and thinking defaults: what a request gets for a field it leaves out. Empty fields show the model
+ * file's own value; the effort levels come from the running Basalt, which reads them from the chat template.
+ */
+function SamplingSection({ draft, setDraft }: { draft: Profile; setDraft: (p: Profile) => void }): React.JSX.Element {
+  const server = useApp((s) => s.server)
+  const set = <K extends keyof Profile>(key: K, value: Profile[K]): void => setDraft({ ...draft, [key]: value })
+  const [defaults, setDefaults] = useState<ModelDefaults | null>(null)
+  const [reasoning, setReasoning] = useState<ReasoningInfo | null>(null)
+
+  useEffect(() => {
+    let current = true
+    setDefaults(null)
+    if (draft.model) void window.api.modelDefaults(draft.model).then((d) => current && setDefaults(d))
+    return () => {
+      current = false
+    }
+  }, [draft.model])
+  useEffect(() => {
+    let current = true
+    void window.api.profileReasoning(draft.id).then((r) => current && setReasoning(r))
+    return () => {
+      current = false
+    }
+  }, [draft.id, server?.status, server?.profileId, server?.port])
+
+  const s = draft.sampling
+  const setS = <K extends keyof Sampling>(key: K, value: Sampling[K]): void => set('sampling', { ...s, [key]: value })
+  const model = defaults?.sampling ?? {}
+  // The model's value as the empty field's placeholder; without one, what Basalt does then.
+  const ph = (field: string, otherwise: string): string => (model[field] !== undefined ? `${model[field]} (model)` : otherwise)
+  const changed = [...Object.values(s).filter((v) => v !== null), draft.reasoningEffort, draft.reasoningBudgetTokens || null].filter((v) => v !== null).length
+
+  // Only the levels this model has, once a running Basalt has said; until then all of Basalt's, and the saved one.
+  const levels = reasoning ? reasoning.supported : [...REASONING_EFFORTS].reverse()
+  const effortOptions = [
+    { value: '', label: `Model's default${reasoning?.default ? ` (${EFFORT_LABELS[reasoning.default] ?? reasoning.default})` : ''}` },
+    ...[...new Set([...levels, ...(draft.reasoningEffort ? [draft.reasoningEffort] : [])])].map((l) => ({ value: l, label: EFFORT_LABELS[l] ?? l }))
+  ]
+
+  return (
+    <details className="advanced">
+      <summary>Sampling and thinking{changed ? <span className="accent"> · {changed} set</span> : <span className="muted"> · the model's defaults</span>}</summary>
+      <p className="lede" style={{ marginTop: 14 }}>
+        Defaults for requests that do not send their own: a client's values always win, and agent tools often send their own temperature. Empty
+        fields keep the model's values, which come with the model file{model.temperature !== undefined ? `: ${modelSamplingText(model)}` : ''}.
+      </p>
+      {defaults?.error ? <div className="note warn" style={{ marginTop: 0, marginBottom: 12 }}>{defaults.error}</div> : null}
+      <div className="form">
+        <Field label="Temperature" hint="Higher is more varied, 0 always picks the likeliest token."><NumberInput nullable placeholder={ph('temperature', 'Basalt default')} value={s.temperature} min={0} step={0.05} onChange={(v) => setS('temperature', v)} /></Field>
+        <Field label="Top-p"><NumberInput nullable placeholder={ph('top_p', 'off')} value={s.topP} min={0.01} max={1} step={0.01} onChange={(v) => setS('topP', v)} /></Field>
+        <Field label="Top-k" hint="0 or -1: off."><NumberInput nullable placeholder={ph('top_k', 'off')} value={s.topK} min={-1} step={1} onChange={(v) => setS('topK', v)} /></Field>
+        <Field label="Min-p"><NumberInput nullable placeholder={ph('min_p', 'off')} value={s.minP} min={0} max={1} step={0.01} onChange={(v) => setS('minP', v)} /></Field>
+        <Field label="Repetition penalty" hint="1: off. Applies to the last 64 tokens."><NumberInput nullable placeholder={ph('repetition_penalty', 'off')} value={s.repetitionPenalty} min={0.01} step={0.01} onChange={(v) => setS('repetitionPenalty', v)} /></Field>
+        <Field label="Thinking temperature" hint="For the thinking part of a reply; the temperature above applies to the answer."><NumberInput nullable placeholder="same as temperature" value={s.thinkingTemperature} min={0} step={0.05} onChange={(v) => setS('thinkingTemperature', v)} /></Field>
+        <Field
+          label="Reasoning effort"
+          hint={reasoning
+            ? 'The levels this model has, as Basalt reads them from its chat template. Off turns thinking off unless a request asks for it.'
+            : "Which levels a model has comes from its chat template; start the profile to see them. Levels the template does not tell apart run the same (on Qwen4, medium runs as high). Off turns thinking off unless a request asks for it."}
+        >
+          <Select value={draft.reasoningEffort ?? ''} options={effortOptions} onChange={(v) => set('reasoningEffort', (v || null) as Profile['reasoningEffort'])} />
+        </Field>
+        <Field label="Thinking budget (tokens)" hint="Thinking stops after this many tokens and the model answers. Empty: no budget."><NumberInput nullable placeholder="no budget" value={draft.reasoningBudgetTokens} min={0} step={1024} onChange={(v) => set('reasoningBudgetTokens', v || null)} /></Field>
+      </div>
+      {changed ? <button className="link small" style={{ marginTop: 12 }} onClick={() => setDraft({ ...draft, sampling: { ...NO_SAMPLING }, reasoningEffort: null, reasoningBudgetTokens: null })}>Back to the model's defaults</button> : null}
+    </details>
+  )
+}
+
+/** "temperature 1, top-p 0.95, top-k 20" from a model file's defaults. */
+function modelSamplingText(model: Record<string, number>): string {
+  const names: [string, string][] = [['temperature', 'temperature'], ['top_p', 'top-p'], ['top_k', 'top-k'], ['min_p', 'min-p'], ['repetition_penalty', 'repetition penalty']]
+  return names.filter(([k]) => model[k] !== undefined).map(([k, n]) => `${n} ${model[k]}`).join(', ')
 }
 
 /** The n-gram table in RAM, measured with it on the SSD: whether the PC would run short. */

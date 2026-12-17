@@ -3,6 +3,16 @@ import { ProfileSchema, type Profile } from '@shared/settings'
 
 type Json = string | number | boolean
 
+/**
+ * Extra flags that are server options in Basalt's config, not model settings: they go under `server`, where
+ * Basalt takes them (docs/configuration/index.md, "Where": server). Everything else goes in the model entry.
+ */
+const SERVER_OPTIONS = new Set([
+  'thinking-temperature', 'more-samplers', 'gbnf-grammar', 'tfs', 'typical', 'top-a', 'xtc-threshold', 'xtc-probability',
+  'dynatemp-min', 'dynatemp-max', 'dynatemp-exponent', 'smoothing-factor', 'smoothing-curve', 'session-headers',
+  'force-call-on-reopen', 'debug', 'request-lines'
+])
+
 /** Where a profile's Basalt config is written. Stable per profile, because Basalt keeps its
  *  lifetime token totals in `<config>.totals.json` next to the config. */
 export function configPathFor(basaltDir: string, profileId: string): string {
@@ -16,8 +26,8 @@ export function apiKeyFileFor(basaltDir: string, profileId: string): string {
 /**
  * The Basalt v2 config for one profile. One profile per file: Basalt refuses two entries that
  * share a pack ("two entries sharing a cache directory"), and profiles of one pack are common.
- * VRAM reserve and conversation cache go in the `engine` block, the rest in the model entry,
- * the shape verified on Basalt 0.7.3.
+ * VRAM reserve and conversation cache go in the `engine` block, the thinking temperature in `server`,
+ * the rest in the model entry: the shape verified on Basalt 0.7.3 and, with sampling, by 0.8.0's config check.
  */
 export function buildBasaltConfig(profile: Profile): Record<string, unknown> {
   const engine: Record<string, Json> = {}
@@ -35,13 +45,24 @@ export function buildBasaltConfig(profile: Profile): Record<string, unknown> {
     vision: profile.vision
   }
   if (profile.idleUnloadS !== null) entry['idle-unload'] = profile.idleUnloadS
-  for (const [key, value] of Object.entries(profile.extra)) entry[key] = value
+  // Sampling defaults and the thinking defaults are model settings; only the thinking temperature is a server
+  // option (Basalt 0.8's config check refuses each in the other place).
+  const s = profile.sampling
+  const sampling: [string, number | null][] = [
+    ['temperature', s.temperature], ['top-p', s.topP], ['top-k', s.topK], ['min-p', s.minP], ['repetition-penalty', s.repetitionPenalty]
+  ]
+  for (const [key, value] of sampling) if (value !== null) entry[key] = value
+  if (profile.reasoningEffort !== null) entry['reasoning-effort'] = profile.reasoningEffort
+  if (profile.reasoningBudgetTokens) entry['reasoning-budget-tokens'] = profile.reasoningBudgetTokens
+  const server: Record<string, Json> = { host: profile.lan ? '0.0.0.0' : '127.0.0.1', port: profile.port }
+  if (s.thinkingTemperature !== null) server['thinking-temperature'] = s.thinkingTemperature
+  for (const [key, value] of Object.entries(profile.extra)) (SERVER_OPTIONS.has(key) ? server : entry)[key] = value
 
   return {
     version: 2,
     ...(Object.keys(engine).length ? { engine } : {}),
     models: [entry],
-    server: { host: profile.lan ? '0.0.0.0' : '127.0.0.1', port: profile.port }
+    server
   }
 }
 
@@ -55,6 +76,8 @@ export function benchEngineArgs(profile: Profile): string[] {
   const args = ['--kv', profile.kv, '--max-context', String(profile.maxContext), '--ple-io', profile.pleIo]
   if (profile.vramReserveMib !== null) args.push('--vram-reserve-mib', String(profile.vramReserveMib))
   for (const [key, value] of Object.entries(profile.extra)) {
+    // Server options are the server's, not the engine's: basalt-bench would refuse them.
+    if (SERVER_OPTIONS.has(key)) continue
     if (value === true) args.push(`--${key}`)
     else if (value !== false) args.push(`--${key}`, String(value))
   }
@@ -106,7 +129,10 @@ export function starterProfiles(modelPath: string, newId: () => string): Profile
   ]
 }
 
-const ENTRY_KNOWN = new Set(['model', 'alias', 'gpu', 'kv', 'max-context', 'max-running', 'ple-io', 'vision', 'idle-unload', 'vram-reserve-mib', 'conversation-cache-mib'])
+const ENTRY_KNOWN = new Set([
+  'model', 'alias', 'gpu', 'kv', 'max-context', 'max-running', 'ple-io', 'vision', 'idle-unload', 'vram-reserve-mib', 'conversation-cache-mib',
+  'temperature', 'top-p', 'top-k', 'min-p', 'repetition-penalty', 'reasoning-effort', 'reasoning-budget-tokens'
+])
 
 function num(v: unknown): number | undefined {
   if (typeof v === 'number' && Number.isFinite(v)) return v
@@ -141,6 +167,12 @@ export function importBasaltConfig(raw: unknown, configDir: string, newId: () =>
       if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') extra[key] = value
     }
 
+    // Server options other than host and port (the thinking temperature has its own field) stay with the profile too.
+    for (const [key, value] of Object.entries(server)) {
+      if (!SERVER_OPTIONS.has(key) || key === 'thinking-temperature') continue
+      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') extra[key] = value
+    }
+
     const alias = typeof e['alias'] === 'string' ? e['alias'] : aliasFromModel(modelPath)
     return ProfileSchema.parse({
       id: newId(),
@@ -158,6 +190,12 @@ export function importBasaltConfig(raw: unknown, configDir: string, newId: () =>
       idleUnloadS: num(e['idle-unload']) ?? null,
       port: num(server['port']),
       lan: server['host'] === '0.0.0.0',
+      sampling: {
+        temperature: num(e['temperature']) ?? null, topP: num(e['top-p']) ?? null, topK: num(e['top-k']) ?? null, minP: num(e['min-p']) ?? null,
+        repetitionPenalty: num(e['repetition-penalty']) ?? null, thinkingTemperature: num(server['thinking-temperature']) ?? null
+      },
+      reasoningEffort: e['reasoning-effort'] ?? null,
+      reasoningBudgetTokens: num(e['reasoning-budget-tokens']) || null,
       extra
     })
   })

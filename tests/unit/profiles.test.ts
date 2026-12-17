@@ -40,6 +40,27 @@ describe('buildBasaltConfig', () => {
     expect((cfg['models'] as object[])[0]).toMatchObject({ 'idle-unload': 600, spec: 0, 'mtp-window': 16384 })
   })
 
+  it('puts sampling and thinking defaults where Basalt 0.8 takes them: the entry, and the thinking temperature under server', () => {
+    const profile = ProfileSchema.parse({
+      id: 'a', name: 'x', model: pack, alias: 'x', reasoningEffort: 'low', reasoningBudgetTokens: 4096,
+      sampling: { temperature: 0.7, topK: 40, minP: 0.05, thinkingTemperature: 0.6 }, extra: { 'more-samplers': 'on', spec: 0 }
+    })
+    const cfg = buildBasaltConfig(profile)
+    expect((cfg['models'] as object[])[0]).toMatchObject({ temperature: 0.7, 'top-k': 40, 'min-p': 0.05, 'reasoning-effort': 'low', 'reasoning-budget-tokens': 4096, spec: 0 })
+    expect((cfg['models'] as Record<string, unknown>[])[0]).not.toHaveProperty('top-p')
+    expect((cfg['models'] as Record<string, unknown>[])[0]).not.toHaveProperty('more-samplers')
+    expect(cfg['server']).toEqual({ host: '127.0.0.1', port: 8090, 'thinking-temperature': 0.6, 'more-samplers': 'on' })
+    expect(benchEngineArgs(profile)).not.toContain('--more-samplers')
+  })
+
+  it('reads a profile saved before sampling existed with the model defaults', () => {
+    const profile = ProfileSchema.parse({ id: 'a', name: 'x', model: pack, alias: 'x' })
+    expect(profile.sampling).toEqual({ temperature: null, topP: null, topK: null, minP: null, repetitionPenalty: null, thinkingTemperature: null })
+    expect(profile.reasoningEffort).toBeNull()
+    const entry = (buildBasaltConfig(profile)['models'] as Record<string, unknown>[])[0]
+    expect(Object.keys(entry ?? {})).not.toContain('temperature')
+  })
+
   it('serializes without a byte-order mark', () => {
     const text = serializeConfig({ version: 2 })
     expect(text.charCodeAt(0)).toBe('{'.charCodeAt(0))
@@ -76,6 +97,19 @@ describe('importBasaltConfig', () => {
     expect(p?.vramReserveMib).toBe(700)
     expect(p?.extra).toEqual({ spec: 4, 'mtp-window': 0 })
     expect(p?.alias).toBe('m')
+  })
+
+  it('reads sampling, thinking and server options into their own fields, and back the same way', () => {
+    const raw = {
+      version: 2,
+      models: [{ model: 'C:\\m.basalt', temperature: 0.7, 'top-p': 0.9, 'reasoning-effort': 'none', 'reasoning-budget-tokens': 2048 }],
+      server: { port: 8091, 'thinking-temperature': 0.5, 'more-samplers': 'on' }
+    }
+    const [p] = importBasaltConfig(raw, 'C:\\x', ids, 'n')
+    expect(p?.sampling).toMatchObject({ temperature: 0.7, topP: 0.9, thinkingTemperature: 0.5 })
+    expect(p).toMatchObject({ reasoningEffort: 'none', reasoningBudgetTokens: 2048, extra: { 'more-samplers': 'on' } })
+    const cfg = buildBasaltConfig(p as NonNullable<typeof p>)
+    expect(cfg['server']).toEqual({ host: '127.0.0.1', port: 8091, 'thinking-temperature': 0.5, 'more-samplers': 'on' })
   })
 
   it('names one profile per entry and refuses version 1', () => {

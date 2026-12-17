@@ -17,6 +17,8 @@ export const Channels = {
   profilesStarters: 'profiles:starters',
   profilesImport: 'profiles:import',
   profilesConfigPreview: 'profiles:config-preview',
+  profilesModelDefaults: 'profiles:model-defaults',
+  profilesReasoning: 'profiles:reasoning',
 
   serverState: 'server:state',
   serverLog: 'server:log',
@@ -305,6 +307,30 @@ export interface PreviousInstall {
   dir: string
 }
 
+/**
+ * A model file's own sampling defaults (the GGUF metadata's general.sampling.* keys), by Basalt's request
+ * field: temperature, top_p, top_k, min_p, repetition_penalty, penalty_last_n. A field the file lacks is absent.
+ */
+export interface ModelDefaults {
+  sampling: Record<string, number>
+  error: string | null
+}
+
+/** A model's reasoning levels as the running Basalt reads them from its chat template (/v1/models). */
+export interface ReasoningInfo {
+  /** Highest first, `none` (thinking off) last. */
+  supported: string[]
+  /** What a request naming no effort gets; null for a model without levels. */
+  default: string | null
+}
+
+/** How an update or a rollback went: the version now installed, and whether its Python packages could follow. */
+export interface UpdateResult {
+  version: string
+  /** Set when the release is in place but updating the venv to its packages failed. */
+  packagesError: string | null
+}
+
 // ---- Energy -------------------------------------------------------------------------------
 
 export interface EnergyPeriod {
@@ -560,6 +586,10 @@ export interface Api {
   addStarterProfiles(modelPath: string): Promise<Settings>
   importConfig(path: string): Promise<{ settings: Settings; imported: number; error: string | null }>
   configPreview(profile: Profile): Promise<string>
+  /** The sampling defaults stored in a .basalt file, read without loading the model. */
+  modelDefaults(modelPath: string): Promise<ModelDefaults>
+  /** The running Basalt's reasoning levels for a profile's model; null when that profile is not running. */
+  profileReasoning(profileId: string): Promise<ReasoningInfo | null>
 
   serverState(): Promise<ServerState>
   serverStart(profileId: string): Promise<ServerState>
@@ -580,8 +610,8 @@ export interface Api {
   runFix(fix: string): Promise<void>
 
   checkUpdates(): Promise<UpdateCheck>
-  installRelease(version: string): Promise<void>
-  rollback(): Promise<void>
+  installRelease(version: string): Promise<UpdateResult>
+  rollback(): Promise<UpdateResult>
   previousInstall(): Promise<PreviousInstall | null>
 
   energySummary(): Promise<EnergySummary>

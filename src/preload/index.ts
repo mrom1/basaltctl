@@ -25,6 +25,8 @@ const api: Api = {
   addStarterProfiles: (modelPath) => invoke(Channels.profilesStarters, modelPath),
   importConfig: (path) => invoke(Channels.profilesImport, path),
   configPreview: (profile) => invoke(Channels.profilesConfigPreview, profile),
+  modelDefaults: (modelPath) => invoke(Channels.profilesModelDefaults, modelPath),
+  profileReasoning: (profileId) => invoke(Channels.profilesReasoning, profileId),
 
   serverState: () => invoke(Channels.serverState),
   serverStart: (profileId) => invoke(Channels.serverStart, profileId),

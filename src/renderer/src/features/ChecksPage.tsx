@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CheckResult } from '@shared/ipc'
 import { CheckList } from '../components/CheckList'
 import { Button, Section, Select } from '../components/ui'
-import { useApp } from '../store'
+import { setChecks, useApp } from '../store'
 
 export function ChecksPage(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
@@ -15,7 +15,10 @@ export function ChecksPage(): React.JSX.Element {
   const runAll = async (): Promise<void> => {
     setRunning(true)
     try {
-      setResults(await window.api.runChecks(id))
+      const r = await window.api.runChecks(id)
+      setResults(r)
+      // The tab's mark follows the active profile only.
+      if (id === settings?.activeProfileId) setChecks(r)
     } finally {
       setRunning(false)
     }

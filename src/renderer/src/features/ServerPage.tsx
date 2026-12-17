@@ -10,7 +10,7 @@ export const STATUS_TEXT: Record<ServerState['status'], string> = {
   stopped: 'Stopped', starting: 'Starting', ready: 'Running', stopping: 'Stopping', failed: 'Failed', external: 'Running outside basaltctl'
 }
 
-export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'checks') => void }): React.JSX.Element {
+export function ServerPage({ onNavigate }: { onNavigate: (to: 'profiles' | 'settings:checks') => void }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const server = useApp((s) => s.server)
   const [tab, setTab] = useState<Tab>('page')
@@ -67,7 +67,7 @@ export function ServerPage({ onNavigate }: { onNavigate: (page: 'profiles' | 'ch
               {running ? 'Switch to this profile' : 'Start'}
             </Button>
           )}
-          <Button kind="ghost" onClick={() => onNavigate('checks')}>Checks</Button>
+          <Button kind="ghost" onClick={() => onNavigate('settings:checks')}>Checks</Button>
         </div>
       </div>
 

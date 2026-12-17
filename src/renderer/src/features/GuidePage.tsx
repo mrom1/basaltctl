@@ -49,6 +49,8 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
             <dt>Images</dt><dd>Lets clients send pictures. "Dynamic" uses no VRAM between pictures.</dd>
             <dt>Unload when idle</dt><dd>Frees all VRAM after this many seconds without requests; the next request loads the model again.</dd>
             <dt>Network</dt><dd>Lets other devices on your network use Basalt, protected by the API key in Settings.</dd>
+            <dt>Sampling</dt><dd>Temperature, top-p, top-k, min-p and repetition penalty for requests that do not send their own; a client's values always win. Left empty, the model's own values apply: each model file carries its maker's recommendation (Qwen4: temperature 1.0, top-p 0.95, top-k 20).</dd>
+            <dt>Reasoning effort</dt><dd>How much the model thinks before answering, for requests that do not say. The levels come from the model's chat template, so they differ per model; Basalt reads them at start and the profile lists them while it runs. Off turns thinking off by default.</dd>
           </dl>
         </>
       )
@@ -61,7 +63,7 @@ export function GuidePage({ onTour, onSetup }: { onTour: () => void; onSetup: ()
           <p>Start a profile on the Server page. Loading takes 15-60 seconds; the page then shows Basalt's own console with live speed, slots and hardware.</p>
           <p>When a start fails, the reason is shown in plain words, with the full console log under "Console log". Common ones:</p>
           <dl className="guide-dl">
-            <dt>A DLL is missing</dt><dd>The CUDA libraries are not installed: Checks → Install CUDA libraries.</dd>
+            <dt>A DLL is missing</dt><dd>The CUDA libraries are not installed: Settings → Checks → Install CUDA libraries.</dd>
             <dt>Basalt refused the configuration</dt><dd>A setting the model does not take, often an extra engine flag. The message names it.</dd>
             <dt>Out of memory</dt><dd>Lower the context or parallel requests, or close other GPU programs.</dd>
             <dt>Port in use</dt><dd>Another program (or a Basalt started by hand) uses the port: stop it, or pick another port in the profile.</dd>

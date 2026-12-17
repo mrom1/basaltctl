@@ -199,7 +199,7 @@ function ChecksStep({ onNext, onBack }: { onNext: () => void; onBack: () => void
       ) : null}
       {error ? <div className="banner err">{error}</div> : null}
       {results === null ? <div className="muted">Checking…</div> : <CheckList results={results} onRecheck={recheck} />}
-      {results && problems.length ? <p className="note warn">{problems.length} problem{problems.length > 1 ? 's' : ''} left: Basalt will not start until they are solved. You can continue and come back on the Checks page.</p> : null}
+      {results && problems.length ? <p className="note warn">{problems.length} problem{problems.length > 1 ? 's' : ''} left: Basalt will not start until they are solved. You can continue and come back in Settings → Checks.</p> : null}
       {results && !problems.length ? <p className="note ok">Everything Basalt needs is in place.</p> : null}
       <Nav onBack={onBack} onNext={onNext} nextDisabled={busy} />
     </>

@@ -10,7 +10,7 @@ export function StatusBar({ info, onUpdates }: { info: AppInfo; onUpdates: () =>
         basaltctl {info.version}
         {info.portable ? ' · portable' : ''}
         {appUpdate?.newer && appUpdate.latest ? (
-          <button className="update-mark" onClick={onUpdates} title="Open Updates">{appUpdate.latest.version} available</button>
+          <button className="update-mark" onClick={onUpdates} title="Open Settings → Updates">{appUpdate.latest.version} available</button>
         ) : null}
       </span>
     </footer>

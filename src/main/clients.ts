@@ -11,10 +11,17 @@ export function lanAddresses(): string[] {
   return out
 }
 
-/** Connection details of the running server, else of the active profile. */
+/**
+ * Connection details of the running server, else of the active profile. A Basalt started outside this
+ * window has no profile id: the profile on its port (likely the one another basaltctl window started)
+ * gives the context and network settings.
+ */
 export function clientsInfo(settings: Settings, server: ServerState): ClientsInfo | null {
   const running = server.status === 'ready' || server.status === 'external'
-  const profile = settings.profiles.find((p) => p.id === (server.profileId ?? settings.activeProfileId)) ?? settings.profiles[0]
+  const byId = (id: string | null): Settings['profiles'][number] | undefined => settings.profiles.find((p) => p.id === id)
+  const external = server.status === 'external' ? settings.profiles.filter((p) => p.port === server.port) : []
+  const profile = (external.length ? (external.find((p) => p.id === settings.activeProfileId) ?? external[0]) : undefined)
+    ?? byId(server.profileId ?? settings.activeProfileId) ?? settings.profiles[0]
   if (!profile && !running) return null
   const port = (running ? server.port : null) ?? profile?.port ?? 8090
   const lan = profile?.lan ?? false

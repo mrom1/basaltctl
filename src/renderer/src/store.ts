@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AppUpdateCheck, DiagStatus, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress, UpdateCheck } from '@shared/ipc'
+import type { AppUpdateCheck, CheckResult, DiagStatus, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress, UpdateCheck } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 
 const MAX_LOG = 5000
@@ -20,14 +20,16 @@ export interface AppState {
   overlay: boolean
   /** The latest basaltctl update check (the automatic one after start, or the user's). */
   appUpdate: AppUpdateCheck | null
-  /** The latest check for new Basalt releases (the automatic one, or the Updates page's). */
+  /** The latest check for new Basalt releases (the automatic one, or Settings → Updates). */
   basaltUpdate: UpdateCheck | null
+  /** The active profile's latest startup checks (run in the background, and by Settings → Checks). */
+  checks: CheckResult[] | null
   diag: DiagStatus | null
 }
 
 let state: AppState = {
   settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false, done: null, note: null },
-  overlay: false, appUpdate: null, basaltUpdate: null, diag: null
+  overlay: false, appUpdate: null, basaltUpdate: null, checks: null, diag: null
 }
 const listeners = new Set<() => void>()
 
@@ -70,6 +72,28 @@ export function setBasaltUpdate(basaltUpdate: UpdateCheck): void {
 export function basaltNewer(u: UpdateCheck | null, installedVersion: string | null): string | null {
   if (!u?.newer.length || !installedVersion || u.installed !== installedVersion.replace(/^v/i, '')) return null
   return u.newer[0]?.version ?? null
+}
+
+export function setChecks(checks: CheckResult[]): void {
+  set({ checks })
+}
+
+/** The worst status of the active profile's last checks: 'fail', 'warn' or null. */
+export function checksMark(checks: CheckResult[] | null): 'fail' | 'warn' | null {
+  if (checks?.some((c) => c.status === 'fail')) return 'fail'
+  if (checks?.some((c) => c.status === 'warn')) return 'warn'
+  return null
+}
+
+/**
+ * The dots of the Settings page: one per side-menu entry (Checks, Updates), and the most urgent of them for
+ * the Settings tab in the title bar (a failed check, then a warning, then a new version).
+ */
+export function useSettingsMarks(installedVersion: string | null): { checks: 'fail' | 'warn' | null; updates: boolean; page: 'fail' | 'warn' | 'update' | null } {
+  const checks = checksMark(useApp((s) => s.checks))
+  const appNewer = useApp((s) => !!s.appUpdate?.newer)
+  const updates = appNewer || basaltNewer(useApp((s) => s.basaltUpdate), installedVersion) !== null
+  return { checks, updates, page: checks ?? (updates ? 'update' : null) }
 }
 
 export function setOverlay(overlay: boolean): void {

@@ -2,6 +2,7 @@ import { access, copyFile, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { run, runStreaming } from './util/exec'
+import { readRequirements } from './requirements'
 import { download, downloadVerified, extractZip, getJson, USER_AGENT } from './util/download'
 
 export type Report = (message: string, fraction?: number | null) => void
@@ -67,7 +68,7 @@ export async function installPortablePython(dir: string, report: Report): Promis
   }
 }
 
-/** Creates <basalt>\.venv when missing (getting a portable Python first if none is installed) and installs requirements.txt. */
+/** Creates <basalt>\.venv when missing (getting a portable Python first if none is installed) and installs Basalt's packages. */
 export async function installVenv(dir: string, report: Report): Promise<void> {
   const venvPython = join(dir, '.venv', 'Scripts', 'python.exe')
   if (!(await exists(venvPython))) {
@@ -76,9 +77,16 @@ export async function installVenv(dir: string, report: Report): Promise<void> {
     const r = await run(file, [...pre, '-m', 'venv', join(dir, '.venv')], { timeoutMs: 5 * 60_000 })
     if (r.code !== 0) throw new Error(`Creating the venv failed: ${r.stderr.trim() || r.spawnError}`)
   }
-  report('Installing requirements.txt', null)
-  const code = await runStreaming(venvPython, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', join(dir, 'requirements.txt')], (line) => report(line, null), { cwd: dir })
-  if (code !== 0) throw new Error(`pip install failed (exit code ${code}). The log above has the reason.`)
+  const reqs = await readRequirements(dir)
+  if (!reqs) throw new Error(`${dir} has no requirements.txt or pyproject.toml to install packages from.`)
+  report(`Installing the packages in ${reqs.file}`, null)
+  let pipError: string | null = null
+  const code = await runStreaming(venvPython, ['-m', 'pip', 'install', '--disable-pip-version-check', ...reqs.specs], (line) => {
+    if (/^ERROR:/.test(line)) pipError ??= line.replace(/^ERROR:\s*/, '')
+    report(line, null)
+  }, { cwd: dir })
+  // pip's first ERROR line names the cause; the full output stays in the task's log.
+  if (code !== 0) throw new Error(`pip install failed (exit code ${code})${pipError ? `: ${pipError}` : '.'}`)
   report('Python environment ready', 1)
 }
 

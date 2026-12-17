@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react'
+import { HANDOFF } from '@shared/branding'
 import type { AppInfo, BasaltInstall, SystemInfo } from '@shared/ipc'
 import { Button, Section, Toggle } from '../components/ui'
 import { DiagnosticsSection } from '../components/DiagnosticsSection'
 import { HandoffSection } from '../components/HandoffSection'
-import { useApp } from '../store'
+import { MARK_TITLE, type SettingsTab } from '../components/TitleBar'
+import { useApp, useSettingsMarks } from '../store'
+import { ChecksPage } from './ChecksPage'
+import { UpdatesPage } from './UpdatesPage'
+
+const TABS: { id: SettingsTab; label: string; sub: string }[] = [
+  { id: 'general', label: 'General', sub: 'Basalt folder, tray, autostart' },
+  { id: 'checks', label: 'Checks', sub: 'What Basalt needs on this PC' },
+  { id: 'updates', label: 'Updates', sub: 'Basalt and basaltctl versions' },
+  { id: 'handoff', label: HANDOFF, sub: 'Making room for other GPU programs' },
+  { id: 'network', label: 'Network', sub: 'The key other devices use' },
+  { id: 'diagnostics', label: 'Diagnostics', sub: 'Logs and problem reports' }
+]
 
 /**
  * The password other devices need when a profile lets them in. Masked, and it says whether any profile
@@ -41,7 +54,49 @@ function NetworkKey(): React.JSX.Element | null {
   )
 }
 
-export function SettingsPage({ install, info, onReport }: { install: BasaltInstall | null; info: AppInfo; onReport: () => void }): React.JSX.Element {
+interface Props {
+  tab: SettingsTab
+  onTab(tab: SettingsTab): void
+  install: BasaltInstall | null
+  info: AppInfo
+  onReport(): void
+  /** After an update or a rollback: the installed version is read again. */
+  onInstalled(): void
+}
+
+/** Settings, with the maintenance pages (Checks, Updates) beside them: a side menu, one part at a time. */
+export function SettingsPage({ tab, onTab, install, info, onReport, onInstalled }: Props): React.JSX.Element {
+  const marks = useSettingsMarks(install?.version ?? null)
+  const mark = (id: SettingsTab): 'fail' | 'warn' | 'update' | null => (id === 'checks' ? marks.checks : id === 'updates' && marks.updates ? 'update' : null)
+  return (
+    <div className="split">
+      <aside className="list">
+        {TABS.map((t) => {
+          const m = mark(t.id)
+          return (
+            <button key={t.id} className={`list-item${t.id === tab ? ' current' : ''}`} aria-current={t.id === tab ? 'page' : undefined} onClick={() => onTab(t.id)}>
+              <span className="list-title">
+                {t.label}
+                {m ? <span className={`nav-badge ${m}`} title={MARK_TITLE[m]} aria-label={MARK_TITLE[m]} /> : null}
+              </span>
+              <span className="list-sub">{t.sub}</span>
+            </button>
+          )
+        })}
+      </aside>
+      <div className="detail">
+        {tab === 'general' ? <General install={install} info={info} /> : null}
+        {tab === 'checks' ? <ChecksPage /> : null}
+        {tab === 'updates' ? <UpdatesPage onInstalled={onInstalled} /> : null}
+        {tab === 'handoff' ? <HandoffSection /> : null}
+        {tab === 'network' ? <NetworkKey /> : null}
+        {tab === 'diagnostics' ? <DiagnosticsSection onReport={onReport} /> : null}
+      </div>
+    </div>
+  )
+}
+
+function General({ install, info }: Pick<Props, 'install' | 'info'>): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const [system, setSystem] = useState<SystemInfo | null>(null)
 
@@ -75,16 +130,10 @@ export function SettingsPage({ install, info, onReport }: { install: BasaltInsta
           <Toggle checked={system?.loginItem ?? false} onChange={async (v) => setSystem(await window.api.setLoginItem(v))} label={<>Start with Windows, in the tray{system && !system.canSetLoginItem ? <span className="muted"> · only for the packaged exe</span> : null}</>} />
           <Toggle checked={app.autoStart} onChange={(v) => setApp({ autoStart: v })} label="Start the active profile when basaltctl starts" />
           <Toggle checked={app.watchdog} onChange={(v) => setApp({ watchdog: v })} label="Restart Basalt when it crashes (up to 3 times in 10 minutes), with a notification" />
-          <Toggle checked={app.checkAppUpdates} onChange={(v) => setApp({ checkAppUpdates: v })} label="Look for new basaltctl versions on GitHub when it starts (Updates shows a dot)" />
+          <Toggle checked={app.checkAppUpdates} onChange={(v) => setApp({ checkAppUpdates: v })} label="Look for new basaltctl versions on GitHub when it starts (Settings and Updates show a dot)" />
           <Toggle checked={app.previewUpdates} onChange={(v) => setApp({ previewUpdates: v })} label={<>Include preview versions <span className="muted">· for testers: newer, less tested; the final version follows by itself</span></>} />
         </div>
       </Section>
-
-      <HandoffSection />
-
-      <NetworkKey />
-
-      <DiagnosticsSection onReport={onReport} />
 
       <Section label="Settings file">
         <p className="lede">

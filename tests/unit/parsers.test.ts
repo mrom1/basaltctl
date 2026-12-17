@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseBenchTable } from '../../src/main/bench'
-import { driverMajor, parseRequirements } from '../../src/main/checks'
+import { driverMajor } from '../../src/main/checks'
+import { parseRequirements, pyprojectDependencies, requirementLines } from '../../src/main/requirements'
 import { explainExit } from '../../src/main/exitReasons'
 import { pickFfmpegAsset } from '../../src/main/fixes'
 import { findWatched, parseTasklist } from '../../src/main/makeRoom'
@@ -112,7 +113,30 @@ describe('other parsers', () => {
     expect(parseRequirements('# comment\nnumpy==2.5.3\njinja2 == 3.1.6  # pinned\n-r other.txt\npillow==12.3.0; sys_platform == "win32"\n')).toEqual([
       { name: 'numpy', version: '2.5.3' }, { name: 'jinja2', version: '3.1.6' }, { name: 'pillow', version: '12.3.0' }
     ])
+    expect(requirementLines('# comment\nnumpy==2.5.3\n-r other.txt\n\njinja2 == 3.1.6  # pinned\n')).toEqual(['numpy==2.5.3', 'jinja2 == 3.1.6'])
     expect(driverMajor('617.42')).toBe(617)
+  })
+
+  it("reads [project] dependencies from Basalt 0.8's pyproject.toml", () => {
+    const toml = [
+      '# The Python side of Basalt',
+      '[project]',
+      'name = "basalt"',
+      'requires-python = ">=3.12"',
+      'dependencies = [',
+      '    "numpy==2.5.3",',
+      '    "pyyaml==6.0.3",      # gguf-py\'s',
+      "    'tqdm==4.70.1',",
+      ']',
+      '',
+      '[dependency-groups]',
+      'test = [',
+      '    "pytest==9.1.1",',
+      ']'
+    ].join('\n')
+    expect(pyprojectDependencies(toml)).toEqual(['numpy==2.5.3', 'pyyaml==6.0.3', 'tqdm==4.70.1'])
+    expect(pyprojectDependencies('[project]\ndependencies = ["a==1", "b==2"]\n')).toEqual(['a==1', 'b==2'])
+    expect(pyprojectDependencies('[tool.uv]\ndependencies = ["a==1"]\n')).toEqual([])
     expect(driverMajor('n/a')).toBeNull()
   })
 

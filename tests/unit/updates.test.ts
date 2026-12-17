@@ -73,13 +73,13 @@ describe('swapInstall and rollback', () => {
     await swapInstall(basalt, src, await readdir(src), ['bin', 'serve', 'docs', 'assets', 'requirements.txt'], '0.7.2')
 
     const noop = (): void => {}
-    expect(await rollback(basalt, '0.7.3', noop)).toBe('0.7.2')
+    expect((await rollback(basalt, '0.7.3', noop)).version).toBe('0.7.2')
     expect(await versionOf('bin')).toBe('0.7.2')
     expect(await versionOf('assets')).toBe('0.7.2')
     expect(await readFile(join(basalt, 'models', 'm.basalt'), 'utf8')).toBe('weights')
     expect(await previousInstall(basalt)).toMatchObject({ version: '0.7.3' })
 
-    expect(await rollback(basalt, '0.7.2', noop)).toBe('0.7.3')
+    expect((await rollback(basalt, '0.7.2', noop)).version).toBe('0.7.3')
     expect(await versionOf('bin')).toBe('0.7.3')
   })
 

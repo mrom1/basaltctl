@@ -297,25 +297,33 @@ export class ServerManager {
     return this.start(id, 'restart')
   }
 
-  /** Watches the active profile's port for a Basalt this app did not start. */
+  /**
+   * Watches the profiles' ports for a Basalt this app did not start (another basaltctl window runs any of
+   * them, not only the active one). All are asked at once; the active profile's port wins a tie.
+   */
   startExternalPoll(): void {
     this.stopExternalPoll()
     const tick = async (): Promise<void> => {
       if (this.isRunning()) return
       const settings = this.deps.getSettings()
-      const profile = settings.profiles.find((p) => p.id === settings.activeProfileId) ?? settings.profiles[0]
-      const port = profile?.port ?? 8090
-      const key = profile?.lan ? settings.lanKey : null
-      const health = await fetchHealth(port, key)
+      const active = settings.profiles.find((p) => p.id === settings.activeProfileId) ?? settings.profiles[0]
+      const ports = [...new Set([active?.port ?? 8090, ...settings.profiles.map((p) => p.port)])]
+      const answers = await Promise.all(ports.map(async (port) => {
+        // A Basalt open to the network wants the key: send it where a profile on that port has network access on.
+        const key = settings.profiles.some((p) => p.port === port && p.lan) ? settings.lanKey : null
+        return { port, key, health: await fetchHealth(port, key) }
+      }))
+      const found = answers.find((a) => a.health)
       if (this.isRunning()) return
-      if (health && this.state.status !== 'external') {
+      if (found?.health && (this.state.status !== 'external' || this.state.port !== found.port)) {
+        const { port, key, health } = found
         // A start that just failed because of this Basalt keeps saying so.
         const failedHere = this.state.status === 'failed' && this.state.conflict?.port === port
         this.setState({
           ...IDLE, status: 'external', port, apiKey: key, profileName: health.model ?? null, readyAt: health.loaded ? Date.now() : null,
           error: failedHere ? this.state.error : null, conflict: failedHere ? this.state.conflict : null
         })
-      } else if (!health && this.state.status === 'external') {
+      } else if (!found && this.state.status === 'external') {
         this.setState({ ...IDLE })
       }
     }

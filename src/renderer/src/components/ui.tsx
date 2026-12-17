@@ -45,23 +45,44 @@ export function Field({ label, hint, children, wide }: { label: string; hint?: R
   )
 }
 
+/**
+ * A number field with the app's own stepper in place of the browser's spinner. Stepping an empty field starts
+ * from the number its placeholder shows (a model's default, "1 (model)"), else from min or 0.
+ */
 export function NumberInput({ value, onChange, min, max, step, placeholder, nullable }: { value: number | null; onChange: (v: number | null) => void; min?: number; max?: number; step?: number; placeholder?: string; nullable?: boolean }): React.JSX.Element {
+  const by = step ?? 1
+  const shown = Number.parseFloat(placeholder ?? '')
+  const from = value ?? (Number.isFinite(shown) ? shown : (min ?? 0))
+  // Rounded to the step's decimals, so 0.1 steps give 0.3, not 0.30000000000000004.
+  const decimals = (String(by).split('.')[1] ?? '').length
+  const clamp = (v: number): number => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))
+  const stepBy = (dir: 1 | -1): void => onChange(clamp(Number((from + dir * by).toFixed(decimals))))
   return (
-    <input
-      className="input mono"
-      type="number"
-      value={value ?? ''}
-      min={min}
-      max={max}
-      step={step}
-      placeholder={placeholder}
-      onChange={(e) => {
-        const raw = e.target.value
-        if (raw === '') return onChange(nullable ? null : (min ?? 0))
-        const v = Number(raw)
-        if (Number.isFinite(v)) onChange(v)
-      }}
-    />
+    <span className="number-input">
+      <input
+        className="input mono"
+        type="number"
+        value={value ?? ''}
+        min={min}
+        max={max}
+        step={step}
+        placeholder={placeholder}
+        onChange={(e) => {
+          const raw = e.target.value
+          if (raw === '') return onChange(nullable ? null : (min ?? 0))
+          const v = Number(raw)
+          if (Number.isFinite(v)) onChange(v)
+        }}
+      />
+      <span className="number-step">
+        <button type="button" tabIndex={-1} aria-label="Increase" disabled={max !== undefined && value !== null && value >= max} onClick={(e) => { e.preventDefault(); stepBy(1) }}>
+          <svg viewBox="0 0 8 8" aria-hidden><path d="M1.5 5.2 4 2.7l2.5 2.5" /></svg>
+        </button>
+        <button type="button" tabIndex={-1} aria-label="Decrease" disabled={min !== undefined && value !== null && value <= min} onClick={(e) => { e.preventDefault(); stepBy(-1) }}>
+          <svg viewBox="0 0 8 8" aria-hidden><path d="M1.5 2.8 4 5.3l2.5-2.5" /></svg>
+        </button>
+      </span>
+    </span>
   )
 }
 
