@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busyBands, linePath, nearest, powerTop, segments, timeTicks } from '../../src/shared/powerView'
+import { busyBands, downsample, linePath, minutesPerPoint, nearest, powerTop, segments, timeTicks } from '../../src/shared/powerView'
 import type { PowerMinute } from '../../src/shared/ipc'
 
 const m = (t: number, extra: Partial<PowerMinute> = {}): PowerMinute => ({ t, gpuW: 0, cpuW: null, busy: 0, ...extra })
@@ -133,5 +133,24 @@ describe('powerTop', () => {
 
   it('skips minutes without a CPU reading', () => {
     expect(powerTop([m(0, { gpuW: 40 })])).toBe(40)
+  })
+})
+describe('downsample', () => {
+  const m = (min: number, gpuW: number, cpuW: number | null, busy = 0): PowerMinute => ({ t: min * 60_000, gpuW, cpuW, busy })
+
+  it('averages whole spans of minutes and centres each point in its span', () => {
+    const out = downsample([m(0, 100, null), m(1, 300, 50, 1), m(2, 10, 20), m(5, 40, null)], 2)
+    expect(out).toEqual([
+      { t: 30_000, gpuW: 200, cpuW: 50, busy: 0.5 },
+      { t: 2 * 60_000 + 30_000, gpuW: 10, cpuW: 20, busy: 0 },
+      { t: 4 * 60_000 + 30_000, gpuW: 40, cpuW: null, busy: 0 }
+    ])
+  })
+
+  it('leaves minutes alone at one minute per point', () => {
+    const list = [m(0, 1, null), m(1, 2, 3)]
+    expect(downsample(list, 1)).toEqual(list)
+    expect(minutesPerPoint(6)).toBe(1)
+    expect(minutesPerPoint(48)).toBe(4)
   })
 })

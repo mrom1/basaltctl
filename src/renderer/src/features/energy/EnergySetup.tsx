@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CURRENCIES, currencyCodeFromSymbol, formatMoney } from '@shared/apiPricing'
 import { Button, Field, formatNumber, NumberInput, Select } from '../../components/ui'
 import { useApp } from '../../store'
@@ -57,6 +57,11 @@ function PricesForm({ initial, onDone }: { initial?: boolean; onDone?: () => voi
       setRateDate(res.date)
     }
   }
+
+  // The first setup fetches today's rate rather than offer the built-in default.
+  useEffect(() => {
+    if (initial && code !== 'USD' && !rateDate) void fetchRate(code)
+  }, [])
 
   const changeCode = (next: string): void => {
     setCode(next)

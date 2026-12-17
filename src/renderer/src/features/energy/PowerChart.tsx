@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { busyBands, linePath, nearest, powerTop, segments, timeTicks, type RangeHours } from '@shared/powerView'
+import { busyBands, downsample, linePath, minutesPerPoint, nearest, powerTop, segments, timeTicks, type RangeHours } from '@shared/powerView'
 import { niceScale } from '@shared/energyView'
 import type { PowerMinute } from '@shared/ipc'
 import { Section, Tabs } from '../../components/ui'
@@ -10,9 +10,11 @@ const RANGES: { id: '6' | '24' | '48'; label: string }[] = [
   { id: '48', label: '48 h' }
 ]
 
-// The plot is 180px tall with a 22px x-axis row below it, and a 56px left gutter for the y tick labels.
+// The plot is 180px tall with a 22px x-axis row below it, and a 56px left gutter for the y tick labels. The top
+// 14px stay free for the unit and the top tick's label.
 const PLOT_H = 180
 const GUTTER = 56
+const PAD_TOP = 14
 
 /** A number for an axis tick: as few digits as the step needs. */
 const tick = (v: number): string => (v === 0 ? '0' : Number(v.toPrecision(3)).toLocaleString('en-US', { maximumFractionDigits: 3 }))
@@ -61,9 +63,11 @@ export function PowerChart(): React.JSX.Element {
   const plotW = Math.max(0, width - GUTTER)
   const x = (t: number): number => GUTTER + ((t - start) / (end - start)) * plotW
   const scale = niceScale(powerTop(minutes ?? []))
-  const y = (v: number): number => PLOT_H - (v / scale.top) * PLOT_H
+  const y = (v: number): number => PLOT_H - (v / scale.top) * (PLOT_H - PAD_TOP)
 
-  const segs = segments(minutes ?? [])
+  // The lines average a few minutes per point at the longer ranges; the crosshair and bands keep every minute.
+  const per = minutesPerPoint(range)
+  const segs = segments(downsample(minutes ?? [], per), per * 60_000 + 120_000)
   const bands = busyBands(minutes ?? [])
   const xTicks = timeTicks(start, end, range)
   const cpuMeasured = (minutes ?? []).some((m) => m.cpuW !== null)
@@ -122,7 +126,7 @@ export function PowerChart(): React.JSX.Element {
                     <text className="pchart-axis" x={GUTTER - 6} y={y(t) + 3} textAnchor="end">{tick(t)}</text>
                   </g>
                 ))}
-                <text className="pchart-axis" x={GUTTER - 6} y={10} textAnchor="end">W</text>
+                <text className="pchart-axis" x={0} y={9}>W</text>
                 {segs.map((run, i) => (
                   <g key={i}>
                     <path d={linePath(run, (m) => m.gpuW, x, y)} className="pchart-line" style={{ stroke: 'var(--series-gpu)' }} />

@@ -6,12 +6,15 @@ const pad = (n: number): string => String(n).padStart(2, '0')
 /** A number rounded to 1 decimal, written without a trailing '.0'. */
 const round1 = (n: number): string => String(Math.round(n * 10) / 10)
 
-/** Splits minutes into runs without gaps: a new run starts where a minute is more than 2 minutes after the previous one. */
-export function segments(minutes: readonly PowerMinute[]): PowerMinute[][] {
+/**
+ * Splits minutes into runs without gaps: a new run starts where a minute is more than `maxGapMs` (2 minutes) after
+ * the previous one.
+ */
+export function segments(minutes: readonly PowerMinute[], maxGapMs = 120_000): PowerMinute[][] {
   const runs: PowerMinute[][] = []
   let run: PowerMinute[] = []
   for (const m of minutes) {
-    if (run.length > 0 && m.t - run[run.length - 1]!.t > 120_000) {
+    if (run.length > 0 && m.t - run[run.length - 1]!.t > maxGapMs) {
       runs.push(run)
       run = []
     }
@@ -103,4 +106,41 @@ export function powerTop(minutes: readonly PowerMinute[]): number {
     if (m.cpuW !== null && m.cpuW > top) top = m.cpuW
   }
   return top
+}
+
+/** How many minutes one drawn point averages, so a line has about one point per 2-3 px: 1 for 6 h, 2 for 24 h, 4 for 48 h. */
+export const minutesPerPoint = (range: RangeHours): number => (range === 6 ? 1 : range === 24 ? 2 : 4)
+
+/**
+ * Minutes averaged into points of `per` minutes (aligned to whole multiples of `per` minutes): GPU and busy over the
+ * minutes there are, CPU over the minutes that have it (null when none). A point's t is set so its middle
+ * (t + 30 s, as linePath draws it) is the middle of its span.
+ */
+export function downsample(minutes: readonly PowerMinute[], per: number): PowerMinute[] {
+  if (per <= 1) return [...minutes]
+  const span = per * 60_000
+  const out: PowerMinute[] = []
+  let key = NaN
+  let n = 0, gpu = 0, busy = 0, cpu = 0, cpuN = 0
+  const close = (): void => {
+    if (n === 0) return
+    out.push({ t: key * span + span / 2 - 30_000, gpuW: gpu / n, cpuW: cpuN ? cpu / cpuN : null, busy: busy / n })
+  }
+  for (const m of minutes) {
+    const k = Math.floor(m.t / span)
+    if (k !== key) {
+      close()
+      key = k
+      n = gpu = busy = cpu = cpuN = 0
+    }
+    n++
+    gpu += m.gpuW
+    busy += m.busy
+    if (m.cpuW !== null) {
+      cpu += m.cpuW
+      cpuN++
+    }
+  }
+  close()
+  return out
 }

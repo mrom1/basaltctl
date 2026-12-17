@@ -123,7 +123,7 @@ export function EnergyChart({ buckets, view, metric, ctx, currency, currentKey, 
                   key={b.key}
                   className={`echart-col${hover === b.key ? ' on' : ''}${selected === b.key ? ' sel' : ''}`}
                   onMouseEnter={() => setHover(b.key)}
-                  onFocus={() => setHover(b.key)}
+                  onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setHover(b.key) }}
                   onBlur={() => setHover((h) => (h === b.key ? null : h))}
                   onClick={() => setSelected((s) => (s === b.key ? null : b.key))}
                   onKeyDown={(e) => { if (e.key === 'Escape') setSelected(null) }}

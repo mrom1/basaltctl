@@ -462,12 +462,13 @@ input[type="number"].input { width: 150px; }
 .update-mark:hover { border-color: var(--accent); }
 
 /* ---- Energy ---- */
-.energy-setup { border: 1px solid var(--line); border-radius: 6px; padding: 16px; max-width: 1100px; }
-.energy-strip { display: flex; align-items: center; color: var(--fg-3); }
+.energy-setup { border: 1px solid var(--line); border-radius: 6px; padding: 16px; max-width: 1100px; margin-bottom: 32px; }
+.energy-strip { display: flex; align-items: center; color: var(--fg-3); max-width: 1100px; margin-bottom: 28px; }
 .energy-strip .btn { margin-left: auto; }
 .energy-cpu { border: 1px solid var(--line); border-radius: 6px; padding: 16px; max-width: 1100px; }
 .api-table th:last-child, .api-table td:last-child { text-align: right; }
 .api-add { margin-top: 12px; max-width: 420px; }
+.api-add .input { width: 100%; }
 .api-results { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; }
 .api-results button {
   border: 1px solid var(--line); background: none; color: var(--fg-2); padding: 4px 8px;
@@ -518,12 +519,12 @@ input[type="number"].input { width: 150px; }
 .pchart-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px 56px; font-size: 12px; color: var(--fg-2); }
 .pchart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .pchart-key { width: 12px; height: 2px; display: inline-block; flex: none; }
-.pchart-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; background: rgba(255,255,255,.04); }
+.pchart-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.14); }
 .pchart-plot { position: relative; }
 .pchart svg { display: block; }
 .pchart svg:focus { outline: 1px solid var(--line); }
 .pchart-axis { font-size: 11px; fill: var(--fg-3); font-family: var(--font-mono); }
-.pchart-band { fill: rgba(255,255,255,.04); }
+.pchart-band { fill: rgba(255,255,255,.06); }
 .pchart-grid { stroke: var(--line); stroke-width: 1; }
 .pchart-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .pchart-cross { stroke: var(--fg-3); stroke-width: 1; }

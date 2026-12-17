@@ -102,8 +102,8 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
           <thead>
             <tr>
               <th>{view.kind === 'year' ? 'Month' : view.kind === 'day' ? 'Hour' : 'Day'}</th>
-              <th className="num">Running</th><th className="num">Working</th><th className="num">GPU energy</th><th className="num">CPU energy</th><th className="num">Electricity</th><th className="num">Avg GPU power</th>
-              <th className="num">Prompt</th><th className="num">Written</th><th className="num">Requests</th><th className="num" title="GPU energy per 1,000 written tokens">GPU Wh / 1k tokens</th>
+              <th className="num">Running</th><th className="num">Working</th><th className="num">GPU energy</th><th className="num">CPU energy</th><th className="num">Electricity</th><th className="num">Avg power</th>
+              <th className="num">Prompt</th><th className="num">Written</th><th className="num">Requests</th><th className="num" title="Energy (GPU and CPU) per 1,000 written tokens">Wh / 1k tokens</th>
             </tr>
           </thead>
           <tbody>

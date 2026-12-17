@@ -15,6 +15,9 @@ const TABS: { id: PeriodTab; label: string }[] = [
 
 const TAB_INDEX: Record<PeriodTab, number> = { today: 0, week: 1, month: 2, all: 3 }
 
+/** A price per million tokens: '$15.00', '$0.15', '$0.034'. */
+const usd = (v: number): string => `$${formatNumber(v, Math.round(v * 1000) < 100 ? 3 : 2)}`
+
 export interface CompareRow {
   id: string
   model: ApiModel | null
@@ -109,9 +112,9 @@ export function ApiComparison({ summary }: { summary: EnergySummary }): React.JS
                 </td>
                 {row.model ? (
                   <>
-                    <td>${formatNumber(row.model.inPerM, row.model.inPerM < 1 ? 3 : 2)}</td>
-                    <td>{row.model.cacheReadPerM === null ? '–' : `$${formatNumber(row.model.cacheReadPerM, row.model.cacheReadPerM < 1 ? 3 : 2)}`}</td>
-                    <td>${formatNumber(row.model.outPerM, row.model.outPerM < 1 ? 3 : 2)}</td>
+                    <td>{usd(row.model.inPerM)}</td>
+                    <td>{row.model.cacheReadPerM === null ? '–' : usd(row.model.cacheReadPerM)}</td>
+                    <td>{usd(row.model.outPerM)}</td>
                     <td>{formatMoney(row.cost as number, summary.currency)}</td>
                     <td className={(row.saved as number) < 0 ? 'saved-neg' : undefined}>{formatMoney(row.saved as number, summary.currency)}</td>
                   </>
@@ -163,7 +166,9 @@ export function ApiComparison({ summary }: { summary: EnergySummary }): React.JS
         <button className="link" onClick={() => window.api.energyPrices(true).then(setCatalog)}>
           Refresh
         </button>
-        {' '}Every API is charged the same tokens: new prompt tokens at its input price, cached ones at its cache price where it has one. APIs write different amounts for the same task and some charge more for long prompts; both are left out, so the savings shown are on the low side.
+      </p>
+      <p className="muted small">
+        Every API is charged the same tokens: new prompt tokens at its input price, cached ones at its cache price where it has one. APIs write different amounts for the same task and some charge more for long prompts; both are left out, so the savings shown are on the low side.
         {!period.cacheComplete ? ' Part of this period was recorded before cached tokens were counted; those prompt tokens are priced as new.' : ''}
       </p>
     </Section>
