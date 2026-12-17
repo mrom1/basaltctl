@@ -1,4 +1,4 @@
-import type { EnergyPeriod, EnergySummary, GpuSample } from '@shared/ipc'
+import type { EnergyPeriod, EnergySummary, GpuSample, PowerMinute } from '@shared/ipc'
 import type { EnergyHour, Settings } from '@shared/settings'
 
 const MAX_HOURS = 400 * 24
@@ -103,9 +103,81 @@ export function totalsDelta(prev: Totals | null, cur: Totals): Totals {
   return { requests: d(prev.requests, cur.requests), prompt: d(prev.prompt, cur.prompt), reused: d(prev.reused, cur.reused), written: d(prev.written, cur.written) }
 }
 
+/** How much minute-by-minute power history is kept: the power chart's two days. */
+export const MINUTES_KEPT = 48 * 60
+
+/**
+ * Power by the minute while Basalt runs, for the chart of the last two days: average GPU and CPU watts and the share
+ * of the minute a request was running. Minutes without Basalt have no entry.
+ */
+export class PowerMinutes {
+  private done: PowerMinute[] = []
+  private cur: { t: number; seconds: number; gpuWs: number; cpuWs: number; cpuSeconds: number; busySeconds: number } | null = null
+  /** Counts the changes to the finished minutes, so the file is written only after one. */
+  changes = 0
+
+  /** Minutes read from disk go before the ones recorded since. */
+  prepend(saved: PowerMinute[]): void {
+    const first = this.done[0]?.t ?? this.cur?.t ?? Infinity
+    this.done = [...saved.filter((m) => m.t < first), ...this.done].slice(-MINUTES_KEPT)
+    this.changes++
+  }
+
+  /** dt seconds ending at `now` (epoch ms), booked to the minute `now` falls in. */
+  add(now: number, dt: number, gpuW: number, cpuW: number | null, busy: boolean): void {
+    const t = Math.floor(now / 60_000) * 60_000
+    if (this.cur && this.cur.t !== t) this.close()
+    this.cur ??= { t, seconds: 0, gpuWs: 0, cpuWs: 0, cpuSeconds: 0, busySeconds: 0 }
+    this.cur.seconds += dt
+    this.cur.gpuWs += gpuW * dt
+    if (cpuW !== null) {
+      this.cur.cpuWs += cpuW * dt
+      this.cur.cpuSeconds += dt
+    }
+    if (busy) this.cur.busySeconds += dt
+  }
+
+  /** The kept minutes from `since` (epoch ms) on, the current one included. */
+  list(since: number): PowerMinute[] {
+    const all = this.cur ? [...this.done, PowerMinutes.average(this.cur)] : this.done
+    return all.filter((m) => m.t >= since)
+  }
+
+  /** The finished minutes, to write to disk. */
+  finished(): PowerMinute[] {
+    return this.done
+  }
+
+  clear(): void {
+    this.done = []
+    this.cur = null
+    this.changes++
+  }
+
+  private close(): void {
+    if (!this.cur) return
+    this.done.push(PowerMinutes.average(this.cur))
+    if (this.done.length > MINUTES_KEPT) this.done = this.done.slice(-MINUTES_KEPT)
+    this.cur = null
+    this.changes++
+  }
+
+  private static average(c: { t: number; seconds: number; gpuWs: number; cpuWs: number; cpuSeconds: number; busySeconds: number }): PowerMinute {
+    return {
+      t: c.t,
+      gpuW: c.gpuWs / c.seconds,
+      cpuW: c.cpuSeconds > 0 ? c.cpuWs / c.cpuSeconds : null,
+      busy: c.busySeconds / c.seconds
+    }
+  }
+}
+
 export interface MeterDeps {
   getSettings(): Settings
   saveHours(hours: EnergyHour[]): Promise<void>
+  /** The minute-by-minute power history kept on disk (MINUTES_KEPT at most); optional so tests can leave it out. */
+  loadMinutes?(): Promise<PowerMinute[]>
+  saveMinutes?(minutes: PowerMinute[]): Promise<void>
   /**
    * The running server's port, API key and GPU, or null when Basalt is not running. `source` names what
    * serves (profile and port): its totals are counted from a new baseline whenever it changes.
@@ -130,11 +202,17 @@ export class EnergyMeter {
   private cpuWatts: number | null = null
   private cpuAt = 0
   private busy = false
+  private readonly minutes = new PowerMinutes()
+  private minutesSaved = 0
   private timers: NodeJS.Timeout[] = []
 
   constructor(private readonly deps: MeterDeps) {}
 
   start(): void {
+    void this.deps.loadMinutes?.().then(
+      (saved) => this.minutes.prepend(saved),
+      () => {}
+    )
     this.timers.push(setInterval(() => void this.pollTokens(), 10_000))
     this.timers.push(setInterval(() => void this.flush(), 60_000))
   }
@@ -169,6 +247,12 @@ export class EnergyMeter {
       seconds: dt,
       busySeconds: this.busy ? dt : 0
     })
+    this.minutes.add(now, dt, card.powerW, cpu, this.busy)
+  }
+
+  /** Power by the minute from `since` (epoch ms) on, for the chart of the last two days. */
+  power(since: number): PowerMinute[] {
+    return this.minutes.list(since)
   }
 
   /** CPU power from the sensor service (package, plus memory where the CPU reports it), W; null without a reading. */
@@ -194,6 +278,7 @@ export class EnergyMeter {
   /** Forgets what is not yet written (after the user resets the history). */
   clearPending(): void {
     this.pending = []
+    this.minutes.clear()
   }
 
   private add(h: EnergyHour): void {
@@ -240,6 +325,10 @@ export class EnergyMeter {
   }
 
   private async flush(): Promise<void> {
+    if (this.deps.saveMinutes && this.minutes.changes !== this.minutesSaved) {
+      this.minutesSaved = this.minutes.changes
+      await this.deps.saveMinutes([...this.minutes.finished()]).catch(() => {})
+    }
     if (!this.pending.length) return
     const batch = this.pending
     this.pending = []

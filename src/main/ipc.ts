@@ -325,6 +325,7 @@ export function registerIpc(svc: Services): IpcHandle {
   })
   handle(Channels.energyPrices, (_e, refresh) => prices.get(Boolean(refresh)))
   handle(Channels.energyRate, (_e, code) => fetchUsdRate(String(code), (url) => net.fetch(url, { cache: 'no-store' } as RequestInit)))
+  handle(Channels.energyPower, (_e, since: number) => meter.power(Number(since) || 0))
   handle(Channels.cpuSensor, async () => {
     const status = await serviceStatus()
     const reading = cpuSensor.latest()

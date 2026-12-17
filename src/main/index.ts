@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { cpus, homedir, release, totalmem, version as osVersion } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, net, Notification } from 'electron'
 import { APP_ID, DEV_APP_ID } from '@shared/branding'
-import { Channels, EventChannels, type GpuSample, type LogLine, type ServerState } from '@shared/ipc'
+import { Channels, EventChannels, type GpuSample, type LogLine, type PowerMinute, type ServerState } from '@shared/ipc'
 import { inspectBasalt } from './basalt'
 import { Diagnostics, installId } from './diag/diagnostics'
 import { Logger, type Level } from './diag/logger'
@@ -228,11 +229,18 @@ if (!app.requestSingleInstanceLock()) {
       notify
     })
 
+    const minutesFile = join(dirname(location.path), 'basaltctl-power.json')
     const meter = new EnergyMeter({
       getSettings: () => store.get(),
       saveHours: async (hours) => {
         await store.mutate((s) => ({ ...s, energyHours: mergeHours(s.energyHours, hours) }))
       },
+      // The power chart's two days by the minute, next to the settings file (too many entries to keep in it).
+      loadMinutes: async () => {
+        const saved = JSON.parse(await readFile(minutesFile, 'utf8')) as unknown
+        return Array.isArray(saved) ? (saved as PowerMinute[]).filter((m) => typeof m?.t === 'number' && typeof m.gpuW === 'number') : []
+      },
+      saveMinutes: (minutes) => writeFile(minutesFile, JSON.stringify(minutes)),
       running: () => {
         const s = server.getState()
         if (s.status !== 'ready' && s.status !== 'starting' && s.status !== 'external') return null

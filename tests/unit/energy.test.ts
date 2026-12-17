@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EnergyMeter, hourKey, mergeHours, summarize, totalsDelta } from '../../src/main/energy'
+import { EnergyMeter, hourKey, mergeHours, MINUTES_KEPT, PowerMinutes, summarize, totalsDelta } from '../../src/main/energy'
 import { DEFAULT_COMPARE_MODELS } from '../../src/shared/apiPricing'
 import { parseSettings, type EnergyHour } from '../../src/shared/settings'
 import type { GpuSample } from '../../src/shared/ipc'
@@ -181,5 +181,36 @@ describe('energy', () => {
     meter.onCpuWatts(80, Date.now())
     meter.onGpuSamples([sample(Date.now(), 100)])
     expect(meter.summary().liveCpuWatts).toBeNull() // Basalt is not running
+  })
+})
+describe('power minutes', () => {
+  it('averages each minute, keeps CPU null where it was not measured, and counts busy time', () => {
+    const m = new PowerMinutes()
+    const t0 = 60_000 * 1000
+    m.add(t0 + 1000, 1, 100, null, false)
+    m.add(t0 + 2000, 1, 300, 80, true)
+    m.add(t0 + 61_000, 1, 50, null, false) // the next minute closes the first
+    const list = m.list(0)
+    expect(list).toHaveLength(2)
+    expect(list[0]).toEqual({ t: t0, gpuW: 200, cpuW: 80, busy: 0.5 })
+    expect(list[1]).toEqual({ t: t0 + 60_000, gpuW: 50, cpuW: null, busy: 0 })
+    expect(m.finished()).toHaveLength(1)
+    expect(m.list(t0 + 60_000)).toHaveLength(1)
+  })
+
+  it('keeps two days, puts minutes read from disk first and counts changes for saving', () => {
+    const m = new PowerMinutes()
+    const t0 = 60_000 * 5000
+    m.add(t0, 1, 100, null, false)
+    m.add(t0 + 60_000, 1, 100, null, false)
+    const before = m.changes
+    m.prepend([{ t: t0 - 60_000, gpuW: 1, cpuW: null, busy: 0 }, { t: t0, gpuW: 2, cpuW: null, busy: 0 }])
+    expect(m.changes).toBeGreaterThan(before)
+    expect(m.finished().map((x) => x.t)).toEqual([t0 - 60_000, t0]) // the saved copy of t0 is not doubled
+    expect(m.finished()[1]?.gpuW).toBe(100)
+    for (let i = 2; i < MINUTES_KEPT + 10; i++) m.add(t0 + i * 60_000, 1, 10, null, false)
+    expect(m.finished()).toHaveLength(MINUTES_KEPT)
+    m.clear()
+    expect(m.list(0)).toEqual([])
   })
 })
