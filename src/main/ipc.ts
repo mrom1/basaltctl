@@ -160,7 +160,9 @@ export function registerIpc(svc: Services): IpcHandle {
   handle(Channels.clipboardWrite, (_e, text: string) => clipboard.writeText(text))
   handle(Channels.openExternal, (_e, url: string) => (/^https?:\/\//.test(url) ? shell.openExternal(url) : undefined))
   handle(Channels.openPath, async (_e, path: string) => {
-    await shell.openPath(path)
+    // shell.openPath resolves with a message on failure; surface it instead of failing silently.
+    const error = await shell.openPath(path)
+    if (error) throw new Error(error)
   })
 
   // ---- Profiles

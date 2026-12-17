@@ -222,6 +222,9 @@ export async function scheduleRename(target: string, args: string[]): Promise<vo
   await startHelper('rename', RENAME_SCRIPT, exe, target, args)
 }
 
+/** Escapes a value for a PowerShell double-quoted string: the backtick is the escape, so ` $ " all double. */
+export const psQuote = (s: string): string => s.replace(/[`$"]/g, (c) => `\`${c}`)
+
 /** Writes a helper script and its arguments to %TEMP% and starts it outside this app's job (see below). */
 async function startHelper(kind: string, scriptText: string, exe: string, target: string, args: string[]): Promise<void> {
   const stamp = Date.now()
@@ -231,7 +234,9 @@ async function startHelper(kind: string, scriptText: string, exe: string, target
   // One argument per line, quoted when needed, so paths with spaces survive.
   await writeFile(argsFile, args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join('\r\n'), 'utf8')
   // The portable exe's launcher is this process's parent; it exits after the app and holds the file until then.
-  const helper = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${script}" -LauncherPid ${process.ppid} -Exe "${exe}" -Target "${target}" -ArgsFile "${argsFile}"`
+  const helper =
+    `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${psQuote(script)}"` +
+    ` -LauncherPid ${process.ppid} -Exe "${psQuote(exe)}" -Target "${psQuote(target)}" -ArgsFile "${psQuote(argsFile)}"`
   // The launcher runs the app in a job object that ends every child process when it exits: a helper spawned
   // from here was killed exactly when it should have started swapping. Created through WMI, the helper is
   // a child of the WMI service instead, outside that job. The command line travels in an environment

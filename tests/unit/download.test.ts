@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DownloadCancelled, parallelDownload, partialBytes, partPath } from '../../src/main/util/parallelDownload'
+import { download } from '../../src/main/util/download'
 
 // A small HTTP server that serves one blob with Range support, like Hugging Face's CDN (206).
 const blob = randomBytes(1_000_003)
@@ -132,4 +133,19 @@ describe('parallelDownload', () => {
     failNext = 0
     await rm(dir, { recursive: true, force: true })
   }, 20_000)
+})
+
+describe('download', () => {
+  it('gives up on a connection that never delivers', async () => {
+    const silent = createServer(() => {}) // accepts, then never answers
+    await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r))
+    const addr = silent.address()
+    const port = typeof addr === 'object' && addr ? addr.port : 0
+    const dir = await mkdtemp(join(tmpdir(), 'bd-stall-'))
+    const t0 = Date.now()
+    await expect(download(`http://127.0.0.1:${port}/x`, join(dir, 'x.bin'), () => {}, undefined, 200)).rejects.toThrow(/stalled/)
+    expect(Date.now() - t0).toBeLessThan(5000)
+    silent.close()
+    await rm(dir, { recursive: true, force: true })
+  }, 15_000)
 })

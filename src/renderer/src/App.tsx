@@ -66,7 +66,11 @@ export function App(): React.JSX.Element | null {
 
   return (
     <div className="shell">
-      <TitleBar page={page} onPage={go}install={install} configured={basaltDir !== null} onTour={() => setTour(true)} onSetup={() => setSetup(true)} onReport={() => setReporting(true)} />
+      <TitleBar
+        page={page}
+        onPage={go}
+        install={install}
+        configured={basaltDir !== null} onTour={() => setTour(true)} onSetup={() => setSetup(true)} onReport={() => setReporting(true)} />
       <main className={`page${page === 'server' ? ' page-server' : ''}${page === 'profiles' ? ' page-split' : ''}${page === 'guide' ? ' page-split' : ''}`}>
         {info.warnings.map((w) => (
           <div className="banner" key={w}>{w}</div>

@@ -231,12 +231,20 @@ export class ServerManager {
 
     child.stdout?.on('data', lineSplitter((t) => this.pushLine(t, 'out')))
     child.stderr?.on('data', lineSplitter((t) => this.pushLine(t, 'err')))
+    let startFailed = false
     this.exited = new Promise((resolve) => {
       child.on('error', (error) => {
         this.appLine(`Could not start basalt.exe: ${error.message}`)
+        // A spawn that never got a pid (ENOENT and the like) never exits either: end the start here,
+        // or the state stays 'starting' for good and a Stop walks into 'stopping'.
+        if (!child.pid) {
+          startFailed = true
+          this.onSpawnError(error.message, profile)
+          resolve()
+        }
       })
       child.on('exit', (code) => {
-        this.onExit(code, profile)
+        if (!startFailed) this.onExit(code, profile)
         resolve()
       })
     })
@@ -352,6 +360,21 @@ export class ServerManager {
         this.setState({ ...this.state, loadPercent: health.percent })
       }
     }
+  }
+
+  /** basalt.exe could not be started at all: the same end state as an exit, without an exit code. */
+  private onSpawnError(message: string, profile: Profile): void {
+    if (this.poll) clearInterval(this.poll)
+    this.poll = null
+    this.child = null
+    const error = `Could not start basalt.exe: ${message}`
+    if (this.run) {
+      this.run.endedAt = Date.now()
+      this.run.error = error
+    }
+    this.setState({ ...IDLE, status: 'failed', profileId: profile.id, profileName: profile.name, port: profile.port, error, reason: this.state.reason })
+    this.deps.notify('Basalt could not start', error)
+    this.startExternalPoll()
   }
 
   private onExit(code: number | null, profile: Profile): void {

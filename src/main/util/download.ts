@@ -13,33 +13,46 @@ export async function download(
   url: string,
   path: string,
   onProgress: (received: number, total: number | null) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Abort when no byte arrives for this long; a hung connection would otherwise hang the task for good. */
+  stallMs = 90_000
 ): Promise<void> {
-  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal })
-  if (!res.ok || !res.body) throw new Error(`Download failed: HTTP ${res.status} for ${url}`)
-  const total = Number(res.headers.get('content-length')) || null
-  let received = 0
-  let last = 0
-  const counter = new Transform({
-    transform(chunk: Buffer, _enc, cb) {
-      received += chunk.length
-      const now = Date.now()
-      if (now - last > 250) {
-        last = now
-        onProgress(received, total)
-      }
-      cb(null, chunk)
-    }
-  })
+  const ctrl = new AbortController()
+  signal?.addEventListener('abort', () => ctrl.abort(), { once: true })
+  let stall = setTimeout(() => ctrl.abort(), stallMs)
+  const reset = (): void => {
+    clearTimeout(stall)
+    stall = setTimeout(() => ctrl.abort(), stallMs)
+  }
   await mkdir(dirname(path), { recursive: true })
   const part = `${path}.part`
   try {
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: ctrl.signal })
+    if (!res.ok || !res.body) throw new Error(`Download failed: HTTP ${res.status} for ${url}`)
+    const total = Number(res.headers.get('content-length')) || null
+    let received = 0
+    let last = 0
+    const counter = new Transform({
+      transform(chunk: Buffer, _enc, cb) {
+        received += chunk.length
+        reset()
+        const now = Date.now()
+        if (now - last > 250) {
+          last = now
+          onProgress(received, total)
+        }
+        cb(null, chunk)
+      }
+    })
     await pipeline(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream), counter, createWriteStream(part))
     onProgress(received, total)
     await rename(part, path)
   } catch (error) {
     await rm(part, { force: true })
+    if (ctrl.signal.aborted && !signal?.aborted) throw new Error(`Download stalled: no data for ${Math.round(stallMs / 1000)} s. Try again.`)
     throw error
+  } finally {
+    clearTimeout(stall)
   }
 }
 

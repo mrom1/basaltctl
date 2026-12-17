@@ -73,4 +73,24 @@ describe('SettingsStore', () => {
     const warnings = await new SettingsStore(file).load()
     expect(warnings[0]).toMatch(/basaltDir/)
   })
+
+  it('merges a nested patch over the settings, keeping what the patch does not mention', async () => {
+    const store = new SettingsStore(file)
+    await store.load()
+    await store.update({ app: { closeToTray: true } })
+    const s = store.get()
+    expect(s.app.closeToTray).toBe(true)
+    // The rest of the section keeps its defaults; a shallow merge would have dropped them.
+    expect(s.app.watchdog).toBe(true)
+    expect(s.app.autoStart).toBe(false)
+    expect(s.basaltDir).toBeNull()
+  })
+
+  it('replaces arrays whole, so a patch list is the new list', async () => {
+    const store = new SettingsStore(file)
+    await store.load()
+    await store.update({ models: { extraDirs: ['D:\\one'] } })
+    await store.update({ models: { extraDirs: ['E:\\two'] } })
+    expect(store.get().models.extraDirs).toEqual(['E:\\two'])
+  })
 })

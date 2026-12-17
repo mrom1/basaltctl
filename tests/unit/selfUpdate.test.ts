@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseRunningPrograms } from '../../src/main/gpu'
-import { compareAppVersions, relaunchArgs, rightName, toAppReleases, updatedExePath, updatedFrom } from '../../src/main/selfUpdate'
+import { compareAppVersions, psQuote, relaunchArgs, rightName, toAppReleases, updatedExePath, updatedFrom } from '../../src/main/selfUpdate'
 
 const release = (tag: string, extra: object = {}): never =>
   ({
@@ -87,5 +87,12 @@ describe('running programs for GPU handoff', () => {
       { exe: 'browser.exe', title: 'Start page – Browser', vramMib: 418 },
       { exe: 'Editor.exe', title: 'Project - Editor', vramMib: 0 }
     ])
+  })
+})
+
+describe('helper command line', () => {
+  it('escapes PowerShell string metacharacters in paths', () => {
+    expect(psQuote('C:\\a$b"c`d')).toBe('C:\\a`$b`"c``d')
+    expect(psQuote('plain path')).toBe('plain path')
   })
 })

@@ -61,4 +61,27 @@ describe.runIf(process.platform === 'win32')('server start and stop', () => {
     expect(server.getState().status).toBe('stopped')
     server.stopExternalPoll()
   }, 60_000)
+
+  it('a basalt.exe that cannot be started ends the start as failed, not stuck', async () => {
+    const dir2 = await mkdtemp(join(tmpdir(), 'bctl-spawn-'))
+    // A folder named basalt.exe: the checks pass, the spawn fails without a pid.
+    await mkdir(join(dir2, 'bin', 'basalt.exe'), { recursive: true })
+    await writeFile(join(dir2, 'm.basalt'), '')
+    const s2 = parseSettings({
+      version: 1, basaltDir: dir2, activeProfileId: 'p1',
+      profiles: [{ id: 'p1', name: 'T', model: join(dir2, 'm.basalt'), alias: 't', port: PORT + 1 }]
+    }).data!
+    const server = new ServerManager({ getSettings: () => s2, onState: () => {}, onLog: () => {}, notify: () => {} })
+    await server.start('p1')
+    // The spawn error lands on a later tick; wait for the state to settle.
+    let st = server.getState()
+    for (let i = 0; i < 40 && st.status === 'starting'; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+      st = server.getState()
+    }
+    expect(st.status).toBe('failed')
+    expect(st.error).toContain('Could not start basalt.exe')
+    server.stopExternalPoll()
+    await rm(dir2, { recursive: true, force: true })
+  }, 30_000)
 })
