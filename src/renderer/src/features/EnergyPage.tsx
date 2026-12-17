@@ -10,6 +10,7 @@ import { useApp } from '../store'
 import { ApiComparison } from './energy/ApiComparison'
 import { CpuSensorCard } from './energy/CpuSensorCard'
 import { EnergySetup } from './energy/EnergySetup'
+import { PowerChart } from './energy/PowerChart'
 
 const METRICS: { id: Metric; label: string }[] = [
   { id: 'energy', label: 'Energy' },
@@ -176,6 +177,8 @@ export function EnergyPage(): React.JSX.Element {
           <span className="muted small mono">{summary.whPerMillion === null ? 'shown after 10,000 written tokens' : `${money((summary.whPerMillion / 1000) * e.pricePerKwh)} per million output tokens`}</span>
         </div>
       </div>
+
+      <PowerChart />
 
       <Section label="Usage and cost">
         <table className="table">

@@ -512,3 +512,27 @@ input[type="number"].input { width: 150px; }
 .echart-detail dl { display: grid; grid-template-columns: auto auto; gap: 2px 24px; margin: 0 0 10px; }
 .echart-detail dt { color: var(--fg-3); }
 .echart-detail dd { margin: 0; text-align: right; color: var(--fg); }
+
+/* ---- Power chart ---- */
+.pchart { --series-gpu: #E8601F; --series-cpu: #4F8FD6; position: relative; }
+.pchart-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px 56px; font-size: 12px; color: var(--fg-2); }
+.pchart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.pchart-key { width: 12px; height: 2px; display: inline-block; flex: none; }
+.pchart-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; background: rgba(255,255,255,.04); }
+.pchart-plot { position: relative; }
+.pchart svg { display: block; }
+.pchart svg:focus { outline: 1px solid var(--line); }
+.pchart-axis { font-size: 11px; fill: var(--fg-3); font-family: var(--font-mono); }
+.pchart-band { fill: rgba(255,255,255,.04); }
+.pchart-grid { stroke: var(--line); stroke-width: 1; }
+.pchart-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pchart-cross { stroke: var(--fg-3); stroke-width: 1; }
+.pchart-tip {
+  position: absolute; z-index: 2;
+  background: var(--basalt-800); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 10px; font-size: 12px; white-space: nowrap; pointer-events: none;
+}
+.pchart-tip-title { color: var(--fg-2); margin-bottom: 4px; }
+.pchart-tip-row { display: flex; align-items: center; gap: 6px; }
+.pchart-tip-row strong { color: var(--fg); font-weight: 600; }
+.pchart-tip-label { color: var(--fg-3); }
