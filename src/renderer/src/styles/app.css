@@ -450,6 +450,11 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   padding: 2px 10px; color: var(--accent); font: 12px var(--font-mono); cursor: pointer; white-space: nowrap;
 }
 .diag-chip:hover { border-color: var(--accent); }
+.power-chip {
+  -webkit-app-region: no-drag; background: none; border: 1px solid var(--warn); border-radius: 12px;
+  padding: 2px 10px; color: var(--warn); font: 12px var(--font-mono); cursor: pointer; white-space: nowrap;
+}
+.power-chip:hover { background: var(--surface); }
 .diag-box { margin-top: 18px; padding: 14px 16px; background: var(--surface); border-radius: 6px; max-width: 900px; }
 .diag-box textarea { margin-top: 10px; word-break: break-all; }
 .diag-confirm { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
@@ -481,6 +486,11 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .energy-strip { display: flex; align-items: center; color: var(--fg-3); max-width: 1100px; margin-bottom: 28px; }
 .energy-strip .btn { margin-left: auto; }
 .energy-cpu { border: 1px solid var(--line); border-radius: 6px; padding: 16px; max-width: 1100px; margin-bottom: 28px; }
+.power-intro { max-width: 900px; margin: 0 0 14px; }
+.power-card { display: flex; flex-direction: column; gap: 8px; max-width: 900px; padding: 0 0 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line-soft); }
+.power-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.power-card .number-input { width: 110px; }
+.power-card .note { margin-top: 0; }
 .energy-cpu-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; max-width: 1100px; margin-bottom: 28px; }
 .api-table th:last-child, .api-table td:last-child { text-align: right; }
 .api-add { margin-top: 12px; max-width: 420px; }

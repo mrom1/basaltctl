@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { AppUpdateCheck, CheckResult, DiagStatus, GpuSample, LogLine, MakeRoomState, ServerState, TaskProgress, UpdateCheck } from '@shared/ipc'
+import type { AppUpdateCheck, CheckResult, DiagStatus, GpuSample, LogLine, MakeRoomState, PowerAlert, ServerState, TaskProgress, UpdateCheck } from '@shared/ipc'
 import type { Settings } from '@shared/settings'
 
 const MAX_LOG = 5000
@@ -25,11 +25,13 @@ export interface AppState {
   /** The active profile's latest startup checks (run in the background, and by Settings → Checks). */
   checks: CheckResult[] | null
   diag: DiagStatus | null
+  /** The power watchdog's warnings: a card over the limit set in basaltctl, or the limit no longer in place. */
+  powerAlerts: PowerAlert[]
 }
 
 let state: AppState = {
   settings: null, server: null, log: [], gpu: [], power: [], tasks: {}, taskLines: {}, makeRoom: { detected: null, active: false, done: null, note: null },
-  overlay: false, appUpdate: null, basaltUpdate: null, checks: null, diag: null
+  overlay: false, appUpdate: null, basaltUpdate: null, checks: null, diag: null, powerAlerts: []
 }
 const listeners = new Set<() => void>()
 
@@ -139,7 +141,8 @@ export async function startStore(): Promise<void> {
   api.onAppUpdate((appUpdate) => set({ appUpdate }))
   api.onBasaltUpdate((basaltUpdate) => set({ basaltUpdate }))
   api.onDiag((diag) => set({ diag }))
+  api.onPowerAlerts((powerAlerts) => set({ powerAlerts }))
 
-  const [settings, server, log, makeRoom, diag] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState(), api.diagStatus()])
-  set({ settings, server, log, makeRoom, diag })
+  const [settings, server, log, makeRoom, diag, powerAlerts] = await Promise.all([api.getSettings(), api.serverState(), api.serverLog(), api.makeRoomState(), api.diagStatus(), api.powerAlerts()])
+  set({ settings, server, log, makeRoom, diag, powerAlerts })
 }

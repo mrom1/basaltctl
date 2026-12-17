@@ -11,6 +11,7 @@ import { ApiComparison } from './energy/ApiComparison'
 import { CpuSensorCard } from './energy/CpuSensorCard'
 import { EnergySetup } from './energy/EnergySetup'
 import { PowerChart } from './energy/PowerChart'
+import { PowerLimitCard } from './energy/PowerLimitCard'
 
 const METRICS: { id: Metric; label: string }[] = [
   { id: 'energy', label: 'Energy' },
@@ -134,7 +135,7 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
   )
 }
 
-/** The Energy page: setup, CPU sensor offer, live hero, usage table, API comparison and the history chart. */
+/** The Energy page: setup, CPU sensor offer, live hero, power chart and limit, usage table, API comparison and the history chart. */
 export function EnergyPage(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const [summary, setSummary] = useState<EnergySummary | null>(null)
@@ -179,6 +180,8 @@ export function EnergyPage(): React.JSX.Element {
       </div>
 
       <PowerChart />
+
+      <PowerLimitCard />
 
       <Section label="Usage and cost">
         <table className="table">

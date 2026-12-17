@@ -44,7 +44,10 @@ describe('explainExit', () => {
 
 describe('GPU readings', () => {
   it('parses an nvidia-smi line, N/A fields as null', () => {
-    expect(parseSmiLine('0, NVIDIA GeForce RTX 5090, 182.29, 23928, 32607, 40, 49', 5)).toEqual({ t: 5, index: 0, name: 'NVIDIA GeForce RTX 5090', powerW: 182.29, memUsedMib: 23928, memTotalMib: 32607, utilPct: 40, tempC: 49 })
+    expect(parseSmiLine('0, NVIDIA GeForce RTX 5090, 182.29, 23928, 32607, 40, 49, 402.50, GPU-1a2b', 5)).toEqual({
+      t: 5, index: 0, name: 'NVIDIA GeForce RTX 5090', powerW: 182.29, memUsedMib: 23928, memTotalMib: 32607, utilPct: 40, tempC: 49, limitW: 402.5, uuid: 'GPU-1a2b'
+    })
+    expect(parseSmiLine('0, X, 100, 100, 200, 5, 40, [N/A], GPU-1', 0)?.limitW).toBeNull()
     expect(parseSmiLine('0, X, [N/A], 100, 200, [N/A], 40', 0)?.powerW).toBeNull()
     expect(parseSmiLine('garbage', 0)).toBeNull()
   })

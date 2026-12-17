@@ -53,6 +53,9 @@ export const Channels = {
   cpuSensor: 'cpu-sensor:status',
   cpuSensorInstall: 'cpu-sensor:install',
   cpuSensorUninstall: 'cpu-sensor:uninstall',
+  gpuPower: 'gpu-power:info',
+  gpuPowerSet: 'gpu-power:set',
+  gpuPowerAlerts: 'gpu-power:alerts',
 
   clientsInfo: 'clients:info',
   clientsTest: 'clients:test',
@@ -247,6 +250,10 @@ export interface GpuSample {
   memTotalMib: number
   utilPct: number | null
   tempC: number | null
+  /** The power limit the driver is asked to hold, W; null where the card cannot report it. */
+  limitW: number | null
+  /** The card's id (GPU-…), stable where the index is not; '' when not reported. */
+  uuid: string
 }
 
 export interface GpuProcess {
@@ -373,6 +380,43 @@ export interface PowerMinute {
   cpuW: number | null
   /** Share of the minute a request was running, 0 to 1. */
   busy: number
+}
+
+/** A card's power limit as the driver reports it (main/powerLimit.ts). */
+export interface GpuPowerInfo {
+  index: number
+  uuid: string
+  name: string
+  /** The limit in effect now, W. */
+  limitW: number | null
+  /** The card's own limit, which Windows goes back to after a restart. */
+  defaultW: number | null
+  minW: number | null
+  maxW: number | null
+  /** The driver lets the limit be changed (laptops and some cards do not). */
+  adjustable: boolean
+}
+
+export interface PowerLimitResult {
+  ok: boolean
+  /** The user said no at the Windows prompt. */
+  cancelled: boolean
+  error: string | null
+}
+
+/** A card drawing clearly more than the limit set in basaltctl, or whose limit is no longer in place. */
+export interface PowerAlert {
+  uuid: string
+  index: number
+  name: string
+  kind: 'over' | 'reset'
+  /** The limit set in basaltctl, W. */
+  targetW: number
+  /** The limit the driver holds now, W. */
+  limitW: number | null
+  /** For `over`: the average draw that set it off, W. */
+  drawW: number | null
+  since: number
 }
 
 /** The CPU power sensor: a Windows service, installed once with administrator rights (main/cpuSensor.ts). */
@@ -626,6 +670,14 @@ export interface Api {
   /** Installs (or updates) the CPU sensor service; Windows asks the user for administrator rights. */
   installCpuSensor(): Promise<CpuSensorSetupResult>
   uninstallCpuSensor(): Promise<CpuSensorSetupResult>
+  /** Each card's power limit and allowed range, from the driver. */
+  gpuPower(): Promise<GpuPowerInfo[]>
+  /**
+   * Sets power limits (card uuid to W; null goes back to the card's default) with administrator rights, and keeps
+   * them across restarts with a startup task.
+   */
+  setPowerLimits(changes: Record<string, number | null>): Promise<PowerLimitResult>
+  powerAlerts(): Promise<PowerAlert[]>
 
   clientsInfo(): Promise<ClientsInfo | null>
   testClient(): Promise<ClientTestResult>
@@ -707,6 +759,8 @@ export interface Api {
   /** The check for new Basalt releases basaltctl makes by itself (after the start, then every 6 hours). */
   onBasaltUpdate(cb: (u: UpdateCheck) => void): () => void
   onDiag(cb: (s: DiagStatus) => void): () => void
+  /** The power watchdog's warnings, whenever they change. */
+  onPowerAlerts(cb: (alerts: PowerAlert[]) => void): () => void
 }
 
 export const EventChannels = {
@@ -714,5 +768,6 @@ export const EventChannels = {
   makeRoomChanged: 'make-room:changed',
   appUpdate: 'app-update:available',
   basaltUpdate: 'basalt-update:checked',
-  diagChanged: 'diag:changed'
+  diagChanged: 'diag:changed',
+  powerAlerts: 'gpu-power:alerts-changed'
 } as const

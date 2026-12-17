@@ -172,7 +172,8 @@ export function elevateScript(exe: string, args: string[]): string {
   ].join('\n')
 }
 
-const encode = (script: string): string => Buffer.from(script, 'utf16le').toString('base64')
+/** A script for PowerShell's -EncodedCommand. */
+export const encodePs = (script: string): string => Buffer.from(script, 'utf16le').toString('base64')
 
 /**
  * Runs the sensor exe's install or uninstall with administrator rights. The elevated process cannot hand back its
@@ -188,7 +189,7 @@ export async function runSensorSetup(
   const resultFile = join(tmpdir(), `basaltctl-sensors-${randomUUID()}.json`)
   const args = action === 'install' ? ['install', join(sensorsDir, 'PawnIO_setup.exe'), resultFile] : ['uninstall', resultFile]
   try {
-    const r = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encode(elevateScript(exe, args))], { timeoutMs: 5 * 60_000 })
+    const r = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePs(elevateScript(exe, args))], { timeoutMs: 5 * 60_000 })
     if (r.code === 1223) return { ok: false, cancelled: true, error: null }
     let written: { ok?: boolean; error?: string | null } | null = null
     try {

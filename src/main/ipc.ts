@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell, type IpcMainInvokeEvent } from 'electron'
 import {
   Channels, type AppInfo, type AppRelease, type DownloadRequest, type DownloadStatus, type HfLookup, type ProblemReport, type ProblemReportInput,
-  type SystemInfo, type TaskProgress, type ViewBounds
+  type PowerLimitResult, type SystemInfo, type TaskProgress, type ViewBounds
 } from '@shared/ipc'
 import { ProfileSchema, type Profile, type Settings, type SettingsPatch } from '@shared/settings'
 import { inspectBasalt } from './basalt'
@@ -17,6 +17,7 @@ import type { Logger } from './diag/logger'
 import type { RedactContext } from './diag/redact'
 import { buildReport } from './diag/report'
 import { runSensorSetup, SENSOR_VERSION, serviceStatus, type CpuSensorClient } from './cpuSensor'
+import { readPowerLimits, runLimitScript, systemSmi, type PowerWatch } from './powerLimit'
 import type { EnergyMeter } from './energy'
 import { installFfmpeg, installVenv, type Report } from './fixes'
 import { gpuProcesses, runningPrograms, type GpuSampler } from './gpu'
@@ -44,6 +45,7 @@ export interface Services {
   /** The folder with basaltctl-sensors.exe, PawnIO's installer and its modules. */
   sensorsDir: string
   makeRoom: MakeRoomWatcher
+  power: PowerWatch
   view: () => BasaltPageView | null
   portable: boolean
   warnings: string[]
@@ -364,6 +366,33 @@ export function registerIpc(svc: Services): IpcHandle {
     const r = await runSensorSetup(sensorsDir, 'uninstall')
     log.info('cpu-sensor.uninstall', r.ok ? 'CPU sensor removed' : r.cancelled ? 'CPU sensor removal declined' : 'CPU sensor removal failed', { error: r.error })
     if (r.ok) meter.onCpuWatts(null, Date.now())
+    return r
+  })
+
+  // ---- GPU power limit
+  handle(Channels.gpuPower, () => readPowerLimits())
+  handle(Channels.gpuPowerAlerts, () => svc.power.alerts())
+  handle(Channels.gpuPowerSet, async (_e, changes: Record<string, number | null>): Promise<PowerLimitResult> => {
+    const fail = (error: string): PowerLimitResult => ({ ok: false, cancelled: false, error })
+    const smi = systemSmi()
+    if (!smi) return fail('nvidia-smi is not in Windows\\System32, where the NVIDIA driver puts it. Install or repair the NVIDIA driver.')
+    const cards = await readPowerLimits()
+    const limits = { ...store.get().gpuPower.limits }
+    const set: { uuid: string; watts: number }[] = []
+    for (const [uuid, watts] of Object.entries(changes ?? {})) {
+      const card = cards.find((c) => c.uuid === uuid)
+      if (!card) return fail('That GPU is not there any more.')
+      if (!card.adjustable || card.minW === null || card.maxW === null) return fail(`The driver does not let the ${card.name}'s power limit be changed.`)
+      const target = watts ?? card.defaultW
+      if (target === null || !Number.isFinite(target)) return fail(`The driver does not report the ${card.name}'s default limit.`)
+      if (target < card.minW || target > card.maxW) return fail(`The ${card.name} takes ${card.minW} to ${card.maxW} W.`)
+      set.push({ uuid, watts: target })
+      if (watts === null) delete limits[uuid]
+      else limits[uuid] = target
+    }
+    const r = await runLimitScript(smi, set, Object.entries(limits).map(([uuid, w]) => ({ uuid, watts: w })))
+    log.info('gpu-power.set', r.ok ? 'Power limit set' : r.cancelled ? 'Power limit declined at the prompt' : 'Setting the power limit failed', { set, error: r.error })
+    if (r.ok) await store.mutate((s) => ({ ...s, gpuPower: { ...s.gpuPower, limits } }))
     return r
   })
 

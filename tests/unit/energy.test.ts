@@ -19,7 +19,7 @@ const h = (hour: string, gpuWh: number, outputTokens = 0, promptTokens = 0, over
   ...over
 })
 const prices = { pricePerKwh: 0.3, currencyCode: 'EUR' }
-const sample = (t: number, powerW: number | null): GpuSample => ({ t, index: 0, name: 'GPU', powerW, memUsedMib: 0, memTotalMib: 0, utilPct: null, tempC: null })
+const sample = (t: number, powerW: number | null): GpuSample => ({ t, index: 0, name: 'GPU', powerW, memUsedMib: 0, memTotalMib: 0, utilPct: null, tempC: null, limitW: null, uuid: '' })
 
 describe('energy', () => {
   it('keys hours in local time', () => {

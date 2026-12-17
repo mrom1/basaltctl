@@ -165,6 +165,15 @@ export const SettingsSchema = z.looseObject({
       previewUpdates: z.boolean().default(false)
     })
     .default({ closeToTray: false, watchdog: true, autoStart: false, setupDone: false, tourDone: false, checkAppUpdates: true, previewUpdates: false }),
+  /** GPU power limits set through basaltctl; a startup task sets them again after Windows starts (main/powerLimit.ts). */
+  gpuPower: z
+    .looseObject({
+      /** Card uuid to its limit, W. */
+      limits: z.record(z.string(), z.number().positive()).default({}),
+      /** Warn when a card draws clearly more than its limit, or the limit is no longer in place. */
+      watch: z.boolean().default(true)
+    })
+    .default({ limits: {}, watch: true }),
   /** GPU handoff (internally "make room"): step aside while other programs need the GPU. */
   makeRoom: z
     .looseObject({

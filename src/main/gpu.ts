@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import type { GpuProcess, GpuSample, RunningProgram } from '@shared/ipc'
 import { lineSplitter, run } from './util/exec'
 
-const QUERY = 'index,name,power.draw,memory.used,memory.total,utilization.gpu,temperature.gpu'
+const QUERY = 'index,name,power.draw,memory.used,memory.total,utilization.gpu,temperature.gpu,power.limit,uuid'
 
 function numOrNull(text: string | undefined): number | null {
   if (text === undefined) return null
@@ -18,7 +18,10 @@ export function parseSmiLine(line: string, t: number): GpuSample | null {
   const memUsed = numOrNull(f[3])
   const memTotal = numOrNull(f[4])
   if (index === null || memUsed === null || memTotal === null) return null
-  return { t, index, name: f[1] ?? '', powerW: numOrNull(f[2]), memUsedMib: memUsed, memTotalMib: memTotal, utilPct: numOrNull(f[5]), tempC: numOrNull(f[6]) }
+  return {
+    t, index, name: f[1] ?? '', powerW: numOrNull(f[2]), memUsedMib: memUsed, memTotalMib: memTotal, utilPct: numOrNull(f[5]), tempC: numOrNull(f[6]),
+    limitW: numOrNull(f[7]), uuid: f[8] ?? ''
+  }
 }
 
 /**

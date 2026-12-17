@@ -14,6 +14,7 @@ import { EnergyMeter, mergeHours } from './energy'
 import { migrateBasaltFolder, migrateSettingsFile } from './legacy'
 import { listProcesses, MakeRoomWatcher } from './makeRoom'
 import { GpuSampler, gpuProcesses, vramByProgram } from './gpu'
+import { PowerWatch } from './powerLimit'
 import { processTreeRamMib, ramMib } from './util/memory'
 import { registerIpc } from './ipc'
 import { resolveSettingsPath } from './paths'
@@ -253,10 +254,22 @@ if (!app.requestSingleInstanceLock()) {
     const cpuSensor = new CpuSensorClient((r) => meter.onCpuWatts(r.packageW === null ? null : r.packageW + (r.dramW ?? 0), r.t))
     const sensorsDir = app.isPackaged ? join(process.resourcesPath, 'sensors') : join(app.getAppPath(), 'resources', 'sensors')
 
+    // Warns when a card goes clearly over the power limit set in basaltctl, or the limit was dropped.
+    const power = new PowerWatch({
+      targets: () => store.get().gpuPower.limits,
+      enabled: () => store.get().gpuPower.watch,
+      onChange: (alerts) => {
+        for (const a of alerts) log.warn(`gpu-power.${a.kind}`, `${a.name}: ${a.kind === 'over' ? `${a.drawW} W` : `limit ${a.limitW} W`}, set ${a.targetW} W`)
+        broadcast(EventChannels.powerAlerts, alerts)
+      },
+      notify
+    })
+
     const gpu = new GpuSampler((samples) => {
       logGpu(samples)
       broadcast(Channels.gpuSample, samples)
       meter.onGpuSamples(samples)
+      power.onSamples(samples)
     })
 
     const makeRoom = new MakeRoomWatcher({
@@ -279,7 +292,7 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     const ipc = registerIpc({
-      store, server, gpu, meter, cpuSensor, sensorsDir, makeRoom, view: () => view, portable: location.portable, warnings,
+      store, server, gpu, meter, cpuSensor, sensorsDir, makeRoom, power, view: () => view, portable: location.portable, warnings,
       log, diag, systemInfo, redact: () => ({ home: homedir(), secrets: secrets() })
     })
     diag.init()

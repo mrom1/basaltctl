@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BasaltInstall } from '@shared/ipc'
+import type { BasaltInstall, PowerAlert } from '@shared/ipc'
 import mark from '../assets/basalt-mark.svg'
 import { STATUS_TEXT } from '../features/ServerPage'
 import { basaltNewer, useApp, useSettingsMarks } from '../store'
@@ -35,6 +35,7 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
   const server = useApp((s) => s.server)
   const basaltUpdate = useApp((s) => s.basaltUpdate)
   const diag = useApp((s) => s.diag)
+  const powerAlerts = useApp((s) => s.powerAlerts)
   const settingsMark = useSettingsMarks(install?.version ?? null).page
   const [help, setHelp] = useState(false)
 
@@ -72,11 +73,13 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
           Diagnostics on
         </button>
       ) : null}
+      {powerAlerts.length ? <PowerChip alerts={powerAlerts} onClick={() => onPage('energy')} /> : null}
       <nav className="nav">
         {PAGES.map((p) => (
           <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => onPage(p.id)} title={p.id === 'settings' && settingsMark ? MARK_TITLE[settingsMark] : undefined}>
             {p.label}
             {p.id === 'settings' && settingsMark ? <span className={`nav-badge ${settingsMark}`} aria-label={MARK_TITLE[settingsMark]} /> : null}
+            {p.id === 'energy' && powerAlerts.length ? <span className="nav-badge warn" aria-label="A GPU power limit warning" /> : null}
           </button>
         ))}
       </nav>
@@ -92,6 +95,20 @@ export function TitleBar({ page, onPage, install, configured, onTour, onSetup, o
         ) : null}
       </div>
     </header>
+  )
+}
+
+/** The power watchdog's warning, in view on every page while it lasts. */
+function PowerChip({ alerts, onClick }: { alerts: PowerAlert[]; onClick: () => void }): React.JSX.Element {
+  const a = alerts[0]!
+  const card = a.name || `GPU ${a.index}`
+  const title = a.kind === 'over'
+    ? `${card} drew ${a.drawW} W on average, over its ${a.targetW} W limit. Click for the Energy page.`
+    : `${card} is limited to ${a.limitW ?? '?'} W, not the ${a.targetW} W set in basaltctl. Click to set it again.`
+  return (
+    <button className="power-chip" onClick={onClick} title={title}>
+      {a.kind === 'over' ? 'GPU over power limit' : 'GPU power limit not in place'}
+    </button>
   )
 }
 

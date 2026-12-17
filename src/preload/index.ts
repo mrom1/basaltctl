@@ -58,6 +58,9 @@ const api: Api = {
   cpuSensor: () => invoke(Channels.cpuSensor),
   installCpuSensor: () => invoke(Channels.cpuSensorInstall),
   uninstallCpuSensor: () => invoke(Channels.cpuSensorUninstall),
+  gpuPower: () => invoke(Channels.gpuPower),
+  setPowerLimits: (changes) => invoke(Channels.gpuPowerSet, changes),
+  powerAlerts: () => invoke(Channels.gpuPowerAlerts),
 
   clientsInfo: () => invoke(Channels.clientsInfo),
   testClient: () => invoke(Channels.clientsTest),
@@ -112,7 +115,8 @@ const api: Api = {
   onMakeRoom: (cb) => subscribe(EventChannels.makeRoomChanged, cb),
   onAppUpdate: (cb) => subscribe(EventChannels.appUpdate, cb),
   onBasaltUpdate: (cb) => subscribe(EventChannels.basaltUpdate, cb),
-  onDiag: (cb) => subscribe(EventChannels.diagChanged, cb)
+  onDiag: (cb) => subscribe(EventChannels.diagChanged, cb),
+  onPowerAlerts: (cb) => subscribe(EventChannels.powerAlerts, cb)
 }
 
 // Errors in the window go to the app's log (and, with diagnostics on, to the developer).
