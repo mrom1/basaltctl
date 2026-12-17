@@ -47,6 +47,7 @@ export const Channels = {
   energyReset: 'energy:reset',
   energyPrices: 'energy:prices',
   energyRate: 'energy:rate',
+  energyPower: 'energy:power',
   cpuSensor: 'cpu-sensor:status',
   cpuSensorInstall: 'cpu-sensor:install',
   cpuSensorUninstall: 'cpu-sensor:uninstall',
@@ -337,6 +338,17 @@ export interface EnergySummary {
   liveCpuWatts: number | null
 }
 
+/** One minute of power while Basalt ran: averages over the part of the minute it ran. */
+export interface PowerMinute {
+  /** Start of the minute, epoch ms. */
+  t: number
+  gpuW: number
+  /** null when the CPU was not measured in that minute. */
+  cpuW: number | null
+  /** Share of the minute a request was running, 0 to 1. */
+  busy: number
+}
+
 /** The CPU power sensor: a Windows service, installed once with administrator rights (main/cpuSensor.ts). */
 export interface CpuSensorInfo {
   /** This build carries the sensor program (a dev run without `npm run sensors` does not). */
@@ -578,6 +590,8 @@ export interface Api {
   resetEnergy(): Promise<Settings>
   energyPrices(refresh: boolean): Promise<PriceCatalog>
   energyRate(code: string): Promise<{ rate: number | null; date: string | null; error: string | null }>
+  /** Power by the minute from `since` (epoch ms) on; up to the last 48 hours are kept. */
+  energyPower(since: number): Promise<PowerMinute[]>
   cpuSensor(): Promise<CpuSensorInfo>
   /** Installs (or updates) the CPU sensor service; Windows asks the user for administrator rights. */
   installCpuSensor(): Promise<CpuSensorSetupResult>
