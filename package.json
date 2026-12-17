@@ -14,7 +14,8 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "dist": "npm run build && electron-builder --win portable"
+    "dist": "npm run build && npm run sensors && electron-builder --win portable",
+    "sensors": "node sensors/build.mjs"
   },
   "dependencies": {
     "marked": "18.4.1",

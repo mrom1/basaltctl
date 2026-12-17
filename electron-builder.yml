@@ -6,6 +6,10 @@ files:
   - package.json
   # The window and tray icon are read at run time.
   - resources/icon.ico
+# The CPU power sensor (npm run sensors) is started as a program, so it lives outside the asar, next to it.
+extraResources:
+  - from: resources/sensors
+    to: sensors
 win:
   target: [portable]
   # Basalt's app mark (serve/web/mark.svg), 16-256 px; made by tools/make-icon.ps1.
