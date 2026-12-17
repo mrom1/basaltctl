@@ -283,7 +283,7 @@ as an update by 0.1.0 or 0.2.0 leaves it (their helper swaps the file but keeps 
 - **basaltctl-sensors** (LocalSystem service, auto start, `C:\Program Files\basaltctl-sensors`): installed and removed
   through the same PowerShell `Start-Process -Verb RunAs` script the app runs, from an elevated context; removal
   left PawnIO in place when the sensor had not installed it. An unelevated Node `net.connect` to
-  `\.\pipe\basaltctl-sensors` reads one JSON line a second; writing is refused (the pipe grants users read only).
+  `\\.\pipe\basaltctl-sensors` reads one JSON line a second; writing is refused (the pipe grants users read only).
 - In the app (throwaway `--settings`), the hero showed GPU 369 W + CPU 109 W while another program used Basalt; the
   meter booked CPU energy per hour and per minute.
 - **Not run live:** the install and removal from the app's own buttons (each needs the user at the Windows prompt),
