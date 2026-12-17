@@ -47,6 +47,9 @@ export const Channels = {
   energyReset: 'energy:reset',
   energyPrices: 'energy:prices',
   energyRate: 'energy:rate',
+  cpuSensor: 'cpu-sensor:status',
+  cpuSensorInstall: 'cpu-sensor:install',
+  cpuSensorUninstall: 'cpu-sensor:uninstall',
 
   clientsInfo: 'clients:info',
   clientsTest: 'clients:test',
@@ -330,8 +333,30 @@ export interface EnergySummary {
   whPerMillion: number | null
   /** GPU draw now, W; null when Basalt is not running. */
   liveWatts: number | null
-  /** CPU package draw now, W; null when not measured or Basalt is not running (always null in this change). */
+  /** CPU draw now (package, plus memory where the CPU reports it), W; null when not measured or Basalt is not running. */
   liveCpuWatts: number | null
+}
+
+/** The CPU power sensor: a Windows service, installed once with administrator rights (main/cpuSensor.ts). */
+export interface CpuSensorInfo {
+  /** This build carries the sensor program (a dev run without `npm run sensors` does not). */
+  available: boolean
+  installed: boolean
+  running: boolean
+  /** CPU power now (package, plus memory where reported), W; null without a fresh reading. */
+  watts: number | null
+  vendor: 'amd' | 'intel' | null
+  /** Why the service has no reading (PawnIO missing, an unsupported CPU); null when it has one or is not there. */
+  error: string | null
+  /** The installed service is an older version than this basaltctl ships: installing again updates it. */
+  outdated: boolean
+}
+
+export interface CpuSensorSetupResult {
+  ok: boolean
+  /** The user said no at the Windows prompt. */
+  cancelled: boolean
+  error: string | null
 }
 
 // ---- Clients ------------------------------------------------------------------------------
@@ -553,6 +578,10 @@ export interface Api {
   resetEnergy(): Promise<Settings>
   energyPrices(refresh: boolean): Promise<PriceCatalog>
   energyRate(code: string): Promise<{ rate: number | null; date: string | null; error: string | null }>
+  cpuSensor(): Promise<CpuSensorInfo>
+  /** Installs (or updates) the CPU sensor service; Windows asks the user for administrator rights. */
+  installCpuSensor(): Promise<CpuSensorSetupResult>
+  uninstallCpuSensor(): Promise<CpuSensorSetupResult>
 
   clientsInfo(): Promise<ClientsInfo | null>
   testClient(): Promise<ClientTestResult>

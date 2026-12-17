@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile, rm, statfs, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, shell, type IpcMainInvokeEvent } from 'electron'
 import {
@@ -15,6 +16,7 @@ import type { Diagnostics } from './diag/diagnostics'
 import type { Logger } from './diag/logger'
 import type { RedactContext } from './diag/redact'
 import { buildReport } from './diag/report'
+import { runSensorSetup, SENSOR_VERSION, serviceStatus, type CpuSensorClient } from './cpuSensor'
 import type { EnergyMeter } from './energy'
 import { installFfmpeg, installVenv, type Report } from './fixes'
 import { gpuProcesses, runningPrograms, type GpuSampler } from './gpu'
@@ -37,6 +39,9 @@ export interface Services {
   server: ServerManager
   gpu: GpuSampler
   meter: EnergyMeter
+  cpuSensor: CpuSensorClient
+  /** The folder with basaltctl-sensors.exe, PawnIO's installer and its modules. */
+  sensorsDir: string
   makeRoom: MakeRoomWatcher
   view: () => BasaltPageView | null
   portable: boolean
@@ -97,7 +102,7 @@ const ACTIONS = new Set<string>([
 const SAFE_ARG = new Set<string>([Channels.checksFix, Channels.updatesInstall, Channels.serverStart, Channels.benchRun, Channels.profilesDelete, Channels.appSetLoginItem])
 
 export function registerIpc(svc: Services): IpcHandle {
-  const { store, server, meter, log } = svc
+  const { store, server, meter, cpuSensor, sensorsDir, log } = svc
   let benchAbort: AbortController | null = null
   const prices = createPriceCatalog({ file: join(app.getPath('userData'), 'api-prices.json'), fetch: (url) => net.fetch(url, { cache: 'no-store' } as RequestInit) })
 
@@ -320,6 +325,31 @@ export function registerIpc(svc: Services): IpcHandle {
   })
   handle(Channels.energyPrices, (_e, refresh) => prices.get(Boolean(refresh)))
   handle(Channels.energyRate, (_e, code) => fetchUsdRate(String(code), (url) => net.fetch(url, { cache: 'no-store' } as RequestInit)))
+  handle(Channels.cpuSensor, async () => {
+    const status = await serviceStatus()
+    const reading = cpuSensor.latest()
+    return {
+      available: existsSync(join(sensorsDir, 'basaltctl-sensors.exe')),
+      installed: status.installed,
+      running: status.running,
+      watts: reading && reading.packageW !== null ? reading.packageW + (reading.dramW ?? 0) : null,
+      vendor: reading?.vendor ?? null,
+      error: reading?.error ?? null,
+      outdated: reading !== null && reading.version !== SENSOR_VERSION
+    }
+  })
+  handle(Channels.cpuSensorInstall, async () => {
+    const r = await runSensorSetup(sensorsDir, 'install')
+    log.info('cpu-sensor.install', r.ok ? 'CPU sensor installed' : r.cancelled ? 'CPU sensor install declined' : 'CPU sensor install failed', { error: r.error })
+    if (r.ok) cpuSensor.retryNow()
+    return r
+  })
+  handle(Channels.cpuSensorUninstall, async () => {
+    const r = await runSensorSetup(sensorsDir, 'uninstall')
+    log.info('cpu-sensor.uninstall', r.ok ? 'CPU sensor removed' : r.cancelled ? 'CPU sensor removal declined' : 'CPU sensor removal failed', { error: r.error })
+    if (r.ok) meter.onCpuWatts(null, Date.now())
+    return r
+  })
 
   // ---- Clients
   handle(Channels.clientsInfo, () => clientsInfo(store.get(), server.getState()))

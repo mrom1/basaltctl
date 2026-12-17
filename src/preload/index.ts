@@ -52,6 +52,9 @@ const api: Api = {
   resetEnergy: () => invoke(Channels.energyReset),
   energyPrices: (refresh) => invoke(Channels.energyPrices, refresh),
   energyRate: (code) => invoke(Channels.energyRate, code),
+  cpuSensor: () => invoke(Channels.cpuSensor),
+  installCpuSensor: () => invoke(Channels.cpuSensorInstall),
+  uninstallCpuSensor: () => invoke(Channels.cpuSensorUninstall),
 
   clientsInfo: () => invoke(Channels.clientsInfo),
   testClient: () => invoke(Channels.clientsTest),

@@ -113,10 +113,13 @@ export interface MeterDeps {
   running(): { port: number; apiKey: string | null; gpu: number; source: string } | null
 }
 
+/** A CPU reading older than this is not booked: the sensor service stopped or is gone. */
+const CPU_FRESH_MS = 3000
+
 /**
- * Integrates GPU power over the time Basalt runs, plus a fixed rest-of-system wattage, and counts
- * tokens from Basalt's /metrics totals. Accumulates per hour in memory and writes to the settings
- * file once a minute and on exit. Note: whatever else uses the same GPU is counted too.
+ * Integrates GPU power, and CPU package power when the sensor service runs, over the time Basalt runs, and
+ * counts tokens from Basalt's /metrics totals. Accumulates per hour in memory and writes to the settings
+ * file once a minute and on exit. Note: whatever else uses the same GPU and CPU is counted too.
  */
 export class EnergyMeter {
   private pending: EnergyHour[] = []
@@ -124,6 +127,8 @@ export class EnergyMeter {
   private lastTotals: Totals | null = null
   private lastSource: string | null = null
   private liveWatts: number | null = null
+  private cpuWatts: number | null = null
+  private cpuAt = 0
   private busy = false
   private timers: NodeJS.Timeout[] = []
 
@@ -155,15 +160,30 @@ export class EnergyMeter {
     if (!card || card.powerW === null) return
     this.liveWatts = card.powerW
     if (dt <= 0) return
-    this.add({ ...EMPTY(hourKey(new Date(now))), gpuWh: (card.powerW * dt) / 3600, seconds: dt, busySeconds: this.busy ? dt : 0 })
+    const cpu = this.liveCpuWatts(now)
+    this.add({
+      ...EMPTY(hourKey(new Date(now))),
+      gpuWh: (card.powerW * dt) / 3600,
+      cpuWh: cpu === null ? 0 : (cpu * dt) / 3600,
+      cpuSeconds: cpu === null ? 0 : dt,
+      seconds: dt,
+      busySeconds: this.busy ? dt : 0
+    })
   }
 
-  /** CPU package power from the sensor service; wired in a later change. */
-  onCpuWatts(_watts: number | null, _t: number): void {}
+  /** CPU power from the sensor service (package, plus memory where the CPU reports it), W; null without a reading. */
+  onCpuWatts(watts: number | null, t: number): void {
+    this.cpuWatts = watts
+    this.cpuAt = t
+  }
+
+  private liveCpuWatts(now: number): number | null {
+    return this.cpuWatts !== null && Math.abs(now - this.cpuAt) <= CPU_FRESH_MS ? this.cpuWatts : null
+  }
 
   summary(): EnergySummary {
     const s = this.deps.getSettings()
-    return summarize(mergeHours(s.energyHours, this.pending), new Date(), s.energy, this.liveWatts, null)
+    return summarize(mergeHours(s.energyHours, this.pending), new Date(), s.energy, this.liveWatts, this.liveWatts === null ? null : this.liveCpuWatts(Date.now()))
   }
 
   /** The hourly records from `since` (an hour, day or month key) on, including what is not yet written. */

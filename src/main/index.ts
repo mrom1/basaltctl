@@ -8,6 +8,7 @@ import { Channels, EventChannels, type GpuSample, type LogLine, type ServerState
 import { inspectBasalt } from './basalt'
 import { Diagnostics, installId } from './diag/diagnostics'
 import { Logger, type Level } from './diag/logger'
+import { CpuSensorClient } from './cpuSensor'
 import { EnergyMeter, mergeHours } from './energy'
 import { migrateBasaltFolder, migrateSettingsFile } from './legacy'
 import { listProcesses, MakeRoomWatcher } from './makeRoom'
@@ -240,6 +241,10 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
 
+    // CPU power from the sensor service, once the user installed it (Energy page).
+    const cpuSensor = new CpuSensorClient((r) => meter.onCpuWatts(r.packageW === null ? null : r.packageW + (r.dramW ?? 0), r.t))
+    const sensorsDir = app.isPackaged ? join(process.resourcesPath, 'sensors') : join(app.getAppPath(), 'resources', 'sensors')
+
     const gpu = new GpuSampler((samples) => {
       logGpu(samples)
       broadcast(Channels.gpuSample, samples)
@@ -266,7 +271,7 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     const ipc = registerIpc({
-      store, server, gpu, meter, makeRoom, view: () => view, portable: location.portable, warnings,
+      store, server, gpu, meter, cpuSensor, sensorsDir, makeRoom, view: () => view, portable: location.portable, warnings,
       log, diag, systemInfo, redact: () => ({ home: homedir(), secrets: secrets() })
     })
     diag.init()
@@ -293,6 +298,7 @@ if (!app.requestSingleInstanceLock()) {
 
     gpu.start()
     meter.start()
+    cpuSensor.start()
     makeRoom.start()
     server.startExternalPoll()
 
@@ -338,6 +344,7 @@ if (!app.requestSingleInstanceLock()) {
       event.preventDefault()
       makeRoom.stop()
       gpu.stop()
+      cpuSensor.stop()
       // A running download is paused, so its progress record is current and it resumes next time.
       const done = Promise.all([meter.dispose(), server.dispose(), ipc.pauseDownload(), diag.flushNow()])
       void Promise.race([done, new Promise((r) => setTimeout(r, 12_000))]).finally(() => {

@@ -158,4 +158,28 @@ describe('energy', () => {
       globalThis.fetch = realFetch
     }
   })
+
+  it('books CPU power with each GPU interval while the reading is fresh, and not a stale one', () => {
+    let run: { port: number; apiKey: null; gpu: number; source: string } | null = { port: 8090, apiKey: null, gpu: 0, source: 'p@8090' }
+    const meter = new EnergyMeter({ getSettings: () => ({ energyHours: [], energy: { pricePerKwh: 0.3, currencyCode: 'EUR' } }) as never, saveHours: async () => {}, running: () => run })
+    const t0 = new Date(2026, 11, 14, 10).getTime()
+    meter.onGpuSamples([sample(t0, 100)])
+    meter.onCpuWatts(72, t0 + 1000)
+    meter.onGpuSamples([sample(t0 + 2000, 100)]) // 2 s with a fresh CPU reading
+    meter.onGpuSamples([sample(t0 + 6000, 100)]) // the reading is 5 s old now: GPU only
+    const [hour] = meter.hours('2026-12-14')
+    expect(hour?.cpuSeconds).toBeCloseTo(2)
+    expect(hour?.cpuWh).toBeCloseTo((72 * 2) / 3600)
+    expect(hour?.seconds).toBeCloseTo(6)
+    expect(hour?.gpuWh).toBeCloseTo((100 * 6) / 3600)
+
+    meter.onCpuWatts(null, t0 + 6500) // the service lost its reading
+    meter.onGpuSamples([sample(t0 + 7000, 100)])
+    expect(meter.hours('2026-12-14')[0]?.cpuSeconds).toBeCloseTo(2)
+
+    run = null
+    meter.onCpuWatts(80, Date.now())
+    meter.onGpuSamples([sample(Date.now(), 100)])
+    expect(meter.summary().liveCpuWatts).toBeNull() // Basalt is not running
+  })
 })
