@@ -11,7 +11,7 @@ export function hourKey(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}`
 }
 
-const EMPTY = (hour: string): EnergyHour => ({ hour, gpuWh: 0, seconds: 0, promptTokens: 0, outputTokens: 0, requests: 0 })
+const EMPTY = (hour: string): EnergyHour => ({ hour, gpuWh: 0, cpuWh: 0, cpuSeconds: 0, seconds: 0, busySeconds: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, requests: 0, cacheTracked: false })
 
 /** Adds b's counts to a, by hour; keeps the newest MAX_HOURS hours, sorted. */
 export function mergeHours(a: EnergyHour[], b: EnergyHour[]): EnergyHour[] {
@@ -21,23 +21,27 @@ export function mergeHours(a: EnergyHour[], b: EnergyHour[]): EnergyHour[] {
     map.set(h.hour, {
       hour: h.hour,
       gpuWh: cur.gpuWh + h.gpuWh,
+      cpuWh: cur.cpuWh + h.cpuWh,
+      cpuSeconds: cur.cpuSeconds + h.cpuSeconds,
       seconds: cur.seconds + h.seconds,
+      busySeconds: cur.busySeconds + h.busySeconds,
       promptTokens: cur.promptTokens + h.promptTokens,
+      cachedTokens: cur.cachedTokens + h.cachedTokens,
       outputTokens: cur.outputTokens + h.outputTokens,
-      requests: cur.requests + h.requests
+      requests: cur.requests + h.requests,
+      cacheTracked: cur.cacheTracked || h.cacheTracked
     })
   }
   return [...map.values()].sort((x, y) => (x.hour < y.hour ? -1 : 1)).slice(-MAX_HOURS)
 }
 
-export interface Prices {
-  pricePerKwh: number
-  currency: string
-  apiInputPerM: number
-  apiOutputPerM: number
-}
-
-export function summarize(hours: EnergyHour[], now: Date, prices: Prices, liveWatts: number | null): EnergySummary {
+export function summarize(
+  hours: EnergyHour[],
+  now: Date,
+  prices: { pricePerKwh: number; currencyCode: string },
+  liveWatts: number | null,
+  liveCpuWatts: number | null
+): EnergySummary {
   const day = (d: Date): string => hourKey(d).slice(0, 10)
   const today = day(now)
   const weekStart = new Date(now)
@@ -46,23 +50,29 @@ export function summarize(hours: EnergyHour[], now: Date, prices: Prices, liveWa
 
   const period = (label: string, keep: (h: EnergyHour) => boolean): EnergyPeriod => {
     const hs = hours.filter(keep)
-    const wh = hs.reduce((s, h) => s + h.gpuWh, 0)
-    const promptTokens = hs.reduce((s, h) => s + h.promptTokens, 0)
-    const outputTokens = hs.reduce((s, h) => s + h.outputTokens, 0)
+    const gpuWh = hs.reduce((s, h) => s + h.gpuWh, 0)
+    const cpuWh = hs.reduce((s, h) => s + h.cpuWh, 0)
+    const kwh = gpuWh / 1000 + cpuWh / 1000
     return {
       label,
-      kwh: wh / 1000,
-      cost: (wh / 1000) * prices.pricePerKwh,
+      gpuKwh: gpuWh / 1000,
+      cpuKwh: cpuWh / 1000,
+      kwh,
+      cost: kwh * prices.pricePerKwh,
       hours: hs.reduce((s, h) => s + h.seconds, 0) / 3600,
-      promptTokens,
-      outputTokens,
-      apiCost: (promptTokens / 1e6) * prices.apiInputPerM + (outputTokens / 1e6) * prices.apiOutputPerM
+      busyHours: hs.reduce((s, h) => s + h.busySeconds, 0) / 3600,
+      cpuHours: hs.reduce((s, h) => s + h.cpuSeconds, 0) / 3600,
+      promptTokens: hs.reduce((s, h) => s + h.promptTokens, 0),
+      cachedTokens: hs.reduce((s, h) => s + h.cachedTokens, 0),
+      outputTokens: hs.reduce((s, h) => s + h.outputTokens, 0),
+      requests: hs.reduce((s, h) => s + h.requests, 0),
+      cacheComplete: hs.every((h) => h.promptTokens === 0 || h.cacheTracked)
     }
   }
 
   const all = period('All time', () => true)
   return {
-    currency: prices.currency,
+    currency: prices.currencyCode,
     periods: [
       period('Today', (h) => h.hour.startsWith(today)),
       period('Last 7 days', (h) => h.hour.slice(0, 10) >= day(weekStart)),
@@ -71,13 +81,15 @@ export function summarize(hours: EnergyHour[], now: Date, prices: Prices, liveWa
     ],
     // Idle time dominates until real work has been done; a figure from a handful of tokens means nothing.
     whPerMillion: all.outputTokens >= MIN_TOKENS_FOR_RATE ? ((all.kwh * 1000) / all.outputTokens) * 1e6 : null,
-    liveWatts
+    liveWatts,
+    liveCpuWatts
   }
 }
 
 interface Totals {
   requests: number
   prompt: number
+  reused: number
   written: number
 }
 
@@ -86,9 +98,9 @@ interface Totals {
  * count to add whole (that booked a profile's lifetime tokens at once): it becomes the new baseline.
  */
 export function totalsDelta(prev: Totals | null, cur: Totals): Totals {
-  if (!prev) return { requests: 0, prompt: 0, written: 0 }
+  if (!prev) return { requests: 0, prompt: 0, reused: 0, written: 0 }
   const d = (a: number, b: number): number => (b >= a ? b - a : 0)
-  return { requests: d(prev.requests, cur.requests), prompt: d(prev.prompt, cur.prompt), written: d(prev.written, cur.written) }
+  return { requests: d(prev.requests, cur.requests), prompt: d(prev.prompt, cur.prompt), reused: d(prev.reused, cur.reused), written: d(prev.written, cur.written) }
 }
 
 export interface MeterDeps {
@@ -112,6 +124,7 @@ export class EnergyMeter {
   private lastTotals: Totals | null = null
   private lastSource: string | null = null
   private liveWatts: number | null = null
+  private busy = false
   private timers: NodeJS.Timeout[] = []
 
   constructor(private readonly deps: MeterDeps) {}
@@ -133,6 +146,7 @@ export class EnergyMeter {
     if (!run) {
       this.lastSampleAt = null
       this.liveWatts = null
+      this.busy = false
       return
     }
     const card = samples.find((s) => s.index === run.gpu) ?? samples[0]
@@ -141,12 +155,15 @@ export class EnergyMeter {
     if (!card || card.powerW === null) return
     this.liveWatts = card.powerW
     if (dt <= 0) return
-    this.add({ ...EMPTY(hourKey(new Date(now))), gpuWh: (card.powerW * dt) / 3600, seconds: dt })
+    this.add({ ...EMPTY(hourKey(new Date(now))), gpuWh: (card.powerW * dt) / 3600, seconds: dt, busySeconds: this.busy ? dt : 0 })
   }
+
+  /** CPU package power from the sensor service; wired in a later change. */
+  onCpuWatts(_watts: number | null, _t: number): void {}
 
   summary(): EnergySummary {
     const s = this.deps.getSettings()
-    return summarize(mergeHours(s.energyHours, this.pending), new Date(), s.energy, this.liveWatts)
+    return summarize(mergeHours(s.energyHours, this.pending), new Date(), s.energy, this.liveWatts, null)
   }
 
   /** The hourly records from `since` (an hour, day or month key) on, including what is not yet written. */
@@ -180,12 +197,22 @@ export class EnergyMeter {
         signal: AbortSignal.timeout(3000),
         headers: run.apiKey ? { Authorization: `Bearer ${run.apiKey}` } : {}
       })
-      const totals = ((await res.json()) as { totals?: Totals }).totals
+      const body = (await res.json()) as { totals?: Totals; live?: { slots?: { active?: unknown } } }
+      const totals = body.totals
       if (!totals || typeof totals.written !== 'number') return
-      const d = totalsDelta(this.lastTotals, totals)
-      this.lastTotals = { requests: totals.requests, prompt: totals.prompt, written: totals.written }
-      if (d.requests || d.prompt || d.written) {
-        this.add({ ...EMPTY(hourKey(new Date())), requests: d.requests, promptTokens: d.prompt, outputTokens: d.written })
+      const active = typeof body.live?.slots?.active === 'number' ? body.live.slots.active : undefined
+      const d = totalsDelta(this.lastTotals, { requests: totals.requests, prompt: totals.prompt, reused: totals.reused ?? 0, written: totals.written })
+      this.lastTotals = { requests: totals.requests, prompt: totals.prompt, reused: totals.reused ?? 0, written: totals.written }
+      this.busy = (active ?? 0) > 0 || d.written > 0
+      if (d.requests || d.prompt || d.reused || d.written) {
+        this.add({
+          ...EMPTY(hourKey(new Date())),
+          requests: d.requests,
+          promptTokens: d.prompt,
+          cachedTokens: d.reused,
+          outputTokens: d.written,
+          cacheTracked: typeof totals.reused === 'number'
+        })
       }
     } catch {
       // The server is busy starting or stopping; the next poll catches up.

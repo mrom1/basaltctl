@@ -3,7 +3,7 @@ import { avgWatts, buckets, metricValue, niceScale, parents, step, viewTitle } f
 import type { EnergyHour } from '../../src/shared/settings'
 
 const h = (hour: string, wh: number, extra: Partial<EnergyHour> = {}): EnergyHour =>
-  ({ hour, gpuWh: wh, seconds: 3600, promptTokens: 0, outputTokens: 0, requests: 0, ...extra })
+  ({ hour, gpuWh: wh, cpuWh: 0, cpuSeconds: 0, seconds: 3600, busySeconds: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, requests: 0, cacheTracked: false, ...extra })
 const NOW = new Date(2026, 11, 14, 15, 30)
 
 describe('energy views', () => {

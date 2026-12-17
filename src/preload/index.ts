@@ -50,6 +50,8 @@ const api: Api = {
   energySummary: () => invoke(Channels.energySummary),
   energyHours: (since) => invoke(Channels.energyHours, since),
   resetEnergy: () => invoke(Channels.energyReset),
+  energyPrices: (refresh) => invoke(Channels.energyPrices, refresh),
+  energyRate: (code) => invoke(Channels.energyRate, code),
 
   clientsInfo: () => invoke(Channels.clientsInfo),
   testClient: () => invoke(Channels.clientsTest),

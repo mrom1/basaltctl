@@ -23,6 +23,7 @@ import { describeRepo, fileUrl, hfToken, parseHfLink } from './hf'
 import { defaultInstallDir, findInstalls, installBasalt, installCudaRuntime, installVcRuntime, modelSuggestions } from './install'
 import type { MakeRoomWatcher } from './makeRoom'
 import { checkRemote, downloadPack, scanPacks, verifyPack } from './models'
+import { createPriceCatalog, fetchUsdRate } from './apiPrices'
 import { apiKeyFileFor, buildBasaltConfig, configPathFor, importBasaltConfig, serializeConfig, starterProfiles } from './profiles'
 import type { ServerManager } from './server'
 import type { SettingsStore } from './settingsStore'
@@ -98,6 +99,7 @@ const SAFE_ARG = new Set<string>([Channels.checksFix, Channels.updatesInstall, C
 export function registerIpc(svc: Services): IpcHandle {
   const { store, server, meter, log } = svc
   let benchAbort: AbortController | null = null
+  const prices = createPriceCatalog({ file: join(app.getPath('userData'), 'api-prices.json'), fetch: (url) => net.fetch(url, { cache: 'no-store' } as RequestInit) })
 
   type Handler = (event: IpcMainInvokeEvent, ...args: any[]) => unknown
   const handle = (channel: string, fn: Handler): void => {
@@ -316,6 +318,8 @@ export function registerIpc(svc: Services): IpcHandle {
     meter.clearPending()
     return store.update({ energyHours: [] })
   })
+  handle(Channels.energyPrices, (_e, refresh) => prices.get(Boolean(refresh)))
+  handle(Channels.energyRate, (_e, code) => fetchUsdRate(String(code), (url) => net.fetch(url, { cache: 'no-store' } as RequestInit)))
 
   // ---- Clients
   handle(Channels.clientsInfo, () => clientsInfo(store.get(), server.getState()))

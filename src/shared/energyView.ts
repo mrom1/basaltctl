@@ -15,9 +15,14 @@ export interface Bucket {
   label: string
   /** Long name, e.g. "Mon 14 Dec 2026", "December 2026", "09:00-10:00". */
   title: string
+  gpuWh: number
+  cpuWh: number
+  /** gpuWh + cpuWh. */
   wh: number
   seconds: number
+  busySeconds: number
   promptTokens: number
+  cachedTokens: number
   outputTokens: number
   requests: number
   /** A click shows this view (a month's days, a day's hours); null for hours. */
@@ -34,11 +39,15 @@ const parseDay = (key: string): Date => new Date(Number(key.slice(0, 4)), Number
 const fmt = (d: Date, opts: Intl.DateTimeFormatOptions): string => d.toLocaleDateString('en-GB', opts)
 
 function bucket(key: string, label: string, title: string, hours: EnergyHour[], drill: View | null): Bucket {
-  const b: Bucket = { key, label, title, wh: 0, seconds: 0, promptTokens: 0, outputTokens: 0, requests: 0, drill }
+  const b: Bucket = { key, label, title, gpuWh: 0, cpuWh: 0, wh: 0, seconds: 0, busySeconds: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, requests: 0, drill }
   for (const h of hours) {
-    b.wh += h.gpuWh
+    b.gpuWh += h.gpuWh
+    b.cpuWh += h.cpuWh
+    b.wh += h.gpuWh + h.cpuWh
     b.seconds += h.seconds
+    b.busySeconds += h.busySeconds
     b.promptTokens += h.promptTokens
+    b.cachedTokens += h.cachedTokens
     b.outputTokens += h.outputTokens
     b.requests += h.requests
   }

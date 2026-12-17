@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { avgWatts, buckets as toBuckets, dayKey, monthKey, parents, sinceKey, step, viewTitle, type Metric, type View } from '@shared/energyView'
 import type { EnergySummary } from '@shared/ipc'
 import type { EnergyHour } from '@shared/settings'
+import { formatMoney } from '@shared/apiPricing'
 import { EnergyChart } from '../components/EnergyChart'
 import { Button, Field, formatNumber, formatTokens, NumberInput, Section, Tabs, TextInput } from '../components/ui'
 import { useApp } from '../store'
@@ -46,7 +47,7 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
   const used = list.filter((b) => b.seconds > 0 || b.outputTokens > 0)
   const prev = step(view, -1, now)
   const next = step(view, 1, now)
-  const money = (v: number): string => `${formatNumber(v, 2)} ${currency}`
+  const money = (v: number): string => formatMoney(v, currency)
 
   return (
     <Section label="History" aside={<Tabs value={metric} tabs={METRICS} onChange={setMetric} />}>
@@ -118,7 +119,7 @@ export function EnergyPage(): React.JSX.Element {
   if (!settings || !summary) return <div />
   const e = settings.energy
   const c = summary.currency
-  const money = (v: number): string => `${formatNumber(v, v < 10 ? 2 : 0)} ${c}`
+  const money = (v: number): string => formatMoney(v, c)
   const setEnergy = (patch: Partial<typeof e>): Promise<unknown> => window.api.updateSettings({ energy: { ...e, ...patch } })
   const today = summary.periods[0]
 
@@ -145,18 +146,18 @@ export function EnergyPage(): React.JSX.Element {
       <Section label="Usage and cost">
         <table className="table">
           <thead>
-            <tr><th /><th className="num">Running</th><th className="num">GPU energy</th><th className="num">Electricity</th><th className="num">Prompt</th><th className="num">Written</th><th className="num">Same tokens at API prices</th></tr>
+            <tr><th /><th className="num">Running</th><th className="num">GPU energy</th><th className="num">Electricity</th><th className="num">Prompt</th><th className="num">Cached</th><th className="num">Written</th></tr>
           </thead>
           <tbody>
             {summary.periods.map((p) => (
               <tr key={p.label}>
                 <td>{p.label}</td>
                 <td className="num mono">{formatNumber(p.hours, 1)} h</td>
-                <td className="num mono">{formatNumber(p.kwh, 2)} kWh</td>
+                <td className="num mono">{formatNumber(p.gpuKwh, 2)} kWh</td>
                 <td className="num mono accent">{money(p.cost)}</td>
                 <td className="num mono">{formatTokens(p.promptTokens)}</td>
+                <td className="num mono">{formatTokens(p.cachedTokens)}</td>
                 <td className="num mono">{formatTokens(p.outputTokens)}</td>
-                <td className="num mono">{money(p.apiCost)}</td>
               </tr>
             ))}
           </tbody>

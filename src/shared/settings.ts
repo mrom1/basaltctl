@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DEFAULT_COMPARE_MODELS } from './apiPricing'
 
 // Loose objects keep keys this version does not know, so a settings file written by a newer
 // basaltctl survives being opened and saved by an older one. Every field has a default, so an
@@ -42,11 +43,21 @@ export const EnergyHourSchema = z.object({
   hour: z.string(),
   /** GPU energy while Basalt ran, Wh. */
   gpuWh: z.number(),
+  /** CPU package energy while Basalt ran, Wh, from the sensor service; 0 when not measured. */
+  cpuWh: z.number().default(0),
+  /** Seconds of `seconds` that had a CPU reading. */
+  cpuSeconds: z.number().default(0),
   /** Seconds Basalt ran in this hour. */
   seconds: z.number(),
+  /** Seconds with at least one request running. */
+  busySeconds: z.number().default(0),
   promptTokens: z.number(),
+  /** Of promptTokens, those Basalt served from its cache (its `reused` total). */
+  cachedTokens: z.number().default(0),
   outputTokens: z.number(),
-  requests: z.number()
+  requests: z.number(),
+  /** The prompt tokens of this hour are split into new and cached (false for history from before). */
+  cacheTracked: z.boolean().default(false)
 })
 export type EnergyHour = z.infer<typeof EnergyHourSchema>
 
@@ -99,9 +110,19 @@ export const SettingsSchema = z.looseObject({
       currency: z.string().default('€'),
       /** API prices per million tokens, to show what the same work would cost there. */
       apiInputPerM: z.number().min(0).default(3),
-      apiOutputPerM: z.number().min(0).default(15)
+      apiOutputPerM: z.number().min(0).default(15),
+      /** ISO 4217 code of the local currency. */
+      currencyCode: z.string().default('EUR'),
+      /** Local currency per 1 USD; 1 when currencyCode is USD. */
+      usdRate: z.number().positive().default(0.93),
+      /** Date of the fetched rate, 'YYYY-MM-DD'; null when typed by hand. */
+      usdRateDate: z.string().nullable().default(null),
+      /** The user confirmed the prices once. */
+      configured: z.boolean().default(false),
+      /** OpenRouter model ids to compare. */
+      compareModels: z.array(z.string()).default([...DEFAULT_COMPARE_MODELS])
     })
-    .default({ pricePerKwh: 0.3, currency: '€', apiInputPerM: 3, apiOutputPerM: 15 }),
+    .default({ pricePerKwh: 0.3, currency: '€', apiInputPerM: 3, apiOutputPerM: 15, currencyCode: 'EUR', usdRate: 0.93, usdRateDate: null, configured: false, compareModels: [...DEFAULT_COMPARE_MODELS] }),
   energyHours: z.array(EnergyHourSchema).default([]),
   app: z
     .looseObject({

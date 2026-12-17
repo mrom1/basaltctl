@@ -1,3 +1,4 @@
+import type { PriceCatalog } from './apiPricing'
 import type { BenchResult, EnergyHour, Profile, Settings, SettingsPatch } from './settings'
 
 export const Channels = {
@@ -44,6 +45,8 @@ export const Channels = {
   energySummary: 'energy:summary',
   energyHours: 'energy:hours',
   energyReset: 'energy:reset',
+  energyPrices: 'energy:prices',
+  energyRate: 'energy:rate',
 
   clientsInfo: 'clients:info',
   clientsTest: 'clients:test',
@@ -301,22 +304,34 @@ export interface PreviousInstall {
 // ---- Energy -------------------------------------------------------------------------------
 
 export interface EnergyPeriod {
-  label: string
-  kwh: number
+  label: string // 'Today' | 'Last 7 days' | 'This month' | 'All time'
+  gpuKwh: number
+  cpuKwh: number
+  kwh: number // gpuKwh + cpuKwh
+  /** Electricity cost of kwh, local currency. */
   cost: number
-  hours: number
+  hours: number // running hours
+  busyHours: number // hours with a request running
+  /** Hours that had a CPU reading. */
+  cpuHours: number
   promptTokens: number
+  cachedTokens: number
   outputTokens: number
-  apiCost: number
+  requests: number
+  /** Every hour in the period with prompt tokens has cacheTracked true. */
+  cacheComplete: boolean
 }
 
 export interface EnergySummary {
+  /** ISO 4217 code, from settings.energy.currencyCode. */
   currency: string
   periods: EnergyPeriod[]
-  /** Wh per million output tokens over everything recorded; null without tokens. */
+  /** Wh (GPU + CPU) per million output tokens over everything recorded; null under 10,000 tokens. */
   whPerMillion: number | null
-  /** Current draw being counted: GPU + rest of system, W; null when Basalt is not running. */
+  /** GPU draw now, W; null when Basalt is not running. */
   liveWatts: number | null
+  /** CPU package draw now, W; null when not measured or Basalt is not running (always null in this change). */
+  liveCpuWatts: number | null
 }
 
 // ---- Clients ------------------------------------------------------------------------------
@@ -536,6 +551,8 @@ export interface Api {
   /** Hourly records from a key on ("YYYY-MM", "YYYY-MM-DD" or "YYYY-MM-DDTHH"), for the chart. */
   energyHours(since: string): Promise<EnergyHour[]>
   resetEnergy(): Promise<Settings>
+  energyPrices(refresh: boolean): Promise<PriceCatalog>
+  energyRate(code: string): Promise<{ rate: number | null; date: string | null; error: string | null }>
 
   clientsInfo(): Promise<ClientsInfo | null>
   testClient(): Promise<ClientTestResult>

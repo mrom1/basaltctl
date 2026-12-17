@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { EnergyMeter, hourKey, mergeHours, summarize, totalsDelta } from '../../src/main/energy'
-import type { EnergyHour } from '../../src/shared/settings'
+import { DEFAULT_COMPARE_MODELS } from '../../src/shared/apiPricing'
+import { parseSettings, type EnergyHour } from '../../src/shared/settings'
+import type { GpuSample } from '../../src/shared/ipc'
 
-const h = (hour: string, gpuWh: number, outputTokens = 0, promptTokens = 0): EnergyHour => ({ hour, gpuWh, seconds: 3600, promptTokens, outputTokens, requests: 0 })
-const prices = { pricePerKwh: 0.3, currency: '€', apiInputPerM: 3, apiOutputPerM: 15 }
+const h = (hour: string, gpuWh: number, outputTokens = 0, promptTokens = 0, over: Partial<EnergyHour> = {}): EnergyHour => ({
+  hour,
+  gpuWh,
+  cpuWh: 0,
+  cpuSeconds: 0,
+  seconds: 3600,
+  busySeconds: 0,
+  promptTokens,
+  cachedTokens: 0,
+  outputTokens,
+  requests: 0,
+  cacheTracked: false,
+  ...over
+})
+const prices = { pricePerKwh: 0.3, currencyCode: 'EUR' }
+const sample = (t: number, powerW: number | null): GpuSample => ({ t, index: 0, name: 'GPU', powerW, memUsedMib: 0, memTotalMib: 0, utilPct: null, tempC: null })
 
 describe('energy', () => {
   it('keys hours in local time', () => {
@@ -15,25 +31,43 @@ describe('energy', () => {
     expect(merged.map((x) => [x.hour, x.gpuWh, x.outputTokens])).toEqual([['2026-12-14T09', 50, 0], ['2026-12-14T10', 125, 1000]])
   })
 
-  it('sums periods, costs and the API-price comparison', () => {
+  it('merges the new fields and ORs cacheTracked', () => {
+    const merged = mergeHours([h('2026-12-14T10', 100, 0, 10, { cpuWh: 5, cpuSeconds: 60, busySeconds: 30, cachedTokens: 4 })], [h('2026-12-14T10', 10, 0, 5, { cpuWh: 5, cpuSeconds: 60, busySeconds: 30, cachedTokens: 6, cacheTracked: true })])
+    expect(merged[0]).toMatchObject({ gpuWh: 110, cpuWh: 10, cpuSeconds: 120, busySeconds: 60, cachedTokens: 10, cacheTracked: true })
+  })
+
+  it('sums periods, costs and the new fields', () => {
     const now = new Date(2026, 11, 14, 12)
-    const hours = [h('2026-12-14T10', 400, 2_000_000, 1_000_000), h('2026-12-10T10', 600), h('2026-11-30T10', 1000)]
-    const s = summarize(hours, now, prices, null)
+    const hours = [
+      h('2026-12-14T10', 400, 2_000_000, 1_000_000, { cpuWh: 100, cpuSeconds: 1800, busySeconds: 1800, cachedTokens: 400_000, requests: 3, cacheTracked: true }),
+      h('2026-12-10T10', 600),
+      h('2026-11-30T10', 1000)
+    ]
+    const s = summarize(hours, now, prices, null, null)
     const [today, week, month, all] = s.periods
-    expect(today).toMatchObject({ kwh: 0.4, outputTokens: 2_000_000 })
-    expect(today?.cost).toBeCloseTo(0.12)
-    expect(today?.apiCost).toBeCloseTo(3 + 30)
-    expect(week?.kwh).toBeCloseTo(1.0)
-    expect(month?.kwh).toBeCloseTo(1.0)
-    expect(all?.kwh).toBeCloseTo(2.0)
-    expect(s.whPerMillion).toBeCloseTo(1000) // 2 kWh over 2M output tokens
+    expect(s.currency).toBe('EUR')
+    expect(today).toMatchObject({ gpuKwh: 0.4, cpuKwh: 0.1, kwh: 0.5, busyHours: 0.5, cpuHours: 1, cachedTokens: 400_000, requests: 3, cacheComplete: true, outputTokens: 2_000_000 })
+    expect(today?.cost).toBeCloseTo(0.15)
+    expect(week?.kwh).toBeCloseTo(1.1)
+    expect(month?.kwh).toBeCloseTo(1.1)
+    expect(all?.kwh).toBeCloseTo(2.1)
+    expect(all?.cacheComplete).toBe(true)
+    expect(s.whPerMillion).toBeCloseTo(1050) // 2.1 kWh over 2M output tokens
+    expect(s.liveWatts).toBeNull()
+    expect(s.liveCpuWatts).toBeNull()
+  })
+
+  it('flags a period incomplete when an hour with prompt tokens has no cache tracking', () => {
+    const now = new Date(2026, 11, 14, 12)
+    const s = summarize([h('2026-12-14T10', 100, 0, 500, { cacheTracked: false })], now, prices, null, null)
+    expect(s.periods[0]?.cacheComplete).toBe(false)
   })
 
   it('takes the first totals reading as the baseline, and a smaller one as a new baseline (never adds lifetime totals)', () => {
-    const a = { requests: 10, prompt: 500, written: 1000 }
-    expect(totalsDelta(null, a)).toEqual({ requests: 0, prompt: 0, written: 0 })
-    expect(totalsDelta(a, { requests: 12, prompt: 600, written: 1500 })).toEqual({ requests: 2, prompt: 100, written: 500 })
-    expect(totalsDelta(a, { requests: 1, prompt: 20, written: 40 })).toEqual({ requests: 0, prompt: 0, written: 0 })
+    const a = { requests: 10, prompt: 500, reused: 100, written: 1000 }
+    expect(totalsDelta(null, a)).toEqual({ requests: 0, prompt: 0, reused: 0, written: 0 })
+    expect(totalsDelta(a, { requests: 12, prompt: 600, reused: 180, written: 1500 })).toEqual({ requests: 2, prompt: 100, reused: 80, written: 500 })
+    expect(totalsDelta(a, { requests: 1, prompt: 20, reused: 0, written: 40 })).toEqual({ requests: 0, prompt: 0, reused: 0, written: 0 })
   })
 
   it('counts another profile on the same port from its own baseline', async () => {
@@ -59,6 +93,67 @@ describe('energy', () => {
       await meter.dispose()
       const written = saved.reduce((s, x) => s + x.outputTokens, 0)
       expect(written).toBe(100)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  it('records cached tokens, cacheTracked and busy time from /metrics and GPU samples', async () => {
+    const saved: EnergyHour[] = []
+    let body: { totals: { requests: number; prompt: number; reused: number; written: number }; live: { slots: { active: number } } } = {
+      totals: { requests: 0, prompt: 0, reused: 0, written: 0 },
+      live: { slots: { active: 0 } }
+    }
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => ({ json: async () => body })) as unknown as typeof fetch
+    try {
+      const meter = new EnergyMeter({
+        getSettings: () => ({ energyHours: [] }) as never,
+        saveHours: async (h) => void saved.push(...h),
+        running: () => ({ port: 8090, apiKey: null, gpu: 0, source: 'p@8090' })
+      })
+      await meter.dispose() // baseline, nothing counted
+      body = { totals: { requests: 2, prompt: 1000, reused: 400, written: 300 }, live: { slots: { active: 1 } } }
+      await meter.dispose() // a request ran: cached tokens and cacheTracked counted, busy now
+      meter.onGpuSamples([sample(1000, 120)]) // first sample: no interval yet
+      meter.onGpuSamples([sample(2000, 120)]) // one second of busy time
+      await meter.dispose() // flush the GPU record
+      const hour = saved.find((x) => x.promptTokens === 1000)
+      expect(hour).toMatchObject({ cachedTokens: 400, cacheTracked: true, outputTokens: 300, requests: 2 })
+      const busy = saved.filter((x) => x.busySeconds > 0)
+      expect(busy.reduce((s, x) => s + x.busySeconds, 0)).toBe(1)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  it('parses a settings file written before the new energy fields, defaulting them', () => {
+    const r = parseSettings({
+      version: 1,
+      energy: { pricePerKwh: 0.25, currency: '£', apiInputPerM: 1, apiOutputPerM: 2 },
+      energyHours: [{ hour: '2026-12-14T10', gpuWh: 5, seconds: 60, promptTokens: 10, outputTokens: 2, requests: 1 }]
+    })
+    expect(r.success).toBe(true)
+    expect(r.data?.energy).toMatchObject({ pricePerKwh: 0.25, currencyCode: 'EUR', usdRate: 0.93, usdRateDate: null, configured: false, compareModels: [...DEFAULT_COMPARE_MODELS] })
+    expect(r.data?.energyHours[0]).toMatchObject({ gpuWh: 5, cpuWh: 0, cpuSeconds: 0, busySeconds: 0, cachedTokens: 0, cacheTracked: false })
+  })
+
+  it('counts no busy time when no slot is active and nothing was written', async () => {
+    const saved: EnergyHour[] = []
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => ({ json: async () => ({ totals: { requests: 1, prompt: 10, reused: 0, written: 0 }, live: { slots: { active: 0 } } }) })) as unknown as typeof fetch
+    try {
+      const meter = new EnergyMeter({
+        getSettings: () => ({ energyHours: [] }) as never,
+        saveHours: async (h) => void saved.push(...h),
+        running: () => ({ port: 8090, apiKey: null, gpu: 0, source: 'p@8090' })
+      })
+      await meter.dispose()
+      meter.onGpuSamples([sample(1000, 120)])
+      meter.onGpuSamples([sample(2000, 120)])
+      await meter.dispose()
+      expect(saved.length).toBeGreaterThan(0)
+      expect(saved.every((x) => x.busySeconds === 0)).toBe(true)
     } finally {
       globalThis.fetch = realFetch
     }
