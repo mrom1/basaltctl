@@ -21,16 +21,19 @@ export function useCpuSensor(): { info: CpuSensorInfo | null; refresh(): void } 
   return { info, refresh }
 }
 
-/** The CPU power offer: a card while the sensor is missing or broken, hidden once it works. */
+/**
+ * Whether the CPU's power is measured, always in view, with the way to change it. Measuring is the user's choice: the
+ * card explains why Windows asks for administrator rights before anything asks; once declined ("Not now") it shrinks
+ * to one line that opens the explanation again. While it is measured, one line says so and offers to remove it.
+ */
 export function CpuSensorCard(): React.JSX.Element | null {
   const { info, refresh } = useCpuSensor()
   const [busy, setBusy] = useState<'install' | 'uninstall' | null>(null)
   const [result, setResult] = useState<{ kind: 'ok' | 'err' | 'cancelled'; text: string } | null>(null)
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1')
 
+  // A dev run without `npm run sensors` has nothing to install.
   if (!info || !info.available) return null
-  if (info.installed && info.running && info.watts !== null && !info.outdated) return null
-  if (!info.installed && dismissed) return null
 
   const run = async (what: 'install' | 'uninstall'): Promise<void> => {
     setBusy(what)
@@ -41,23 +44,48 @@ export function CpuSensorCard(): React.JSX.Element | null {
     else if (res.error) setResult({ kind: 'err', text: res.error })
     else {
       refresh()
-      if (what === 'install') setResult({ kind: 'ok', text: 'CPU power is measured from now on.' })
+      setResult({ kind: 'ok', text: what === 'install' ? 'CPU power is measured from now on.' : 'The CPU sensor is removed; only the GPU is counted again.' })
     }
   }
 
-  const waiting = busy ? <div className="muted small">Waiting for Windows… confirm the prompt to go on.</div> : null
+  const waiting = busy ? <div className="muted small">Waiting for Windows… confirm its prompt to go on.</div> : null
   const note = result ? (
     <div className={`note ${result.kind === 'ok' ? 'ok' : result.kind === 'err' ? 'err' : ''}`}>{result.text}</div>
   ) : null
 
+  if (info.installed && info.running && info.watts !== null && !info.outdated) {
+    return (
+      <div className="energy-cpu-line">
+        <span className="muted">
+          CPU power is measured by basaltctl's sensor service (PawnIO driver){info.vendor ? `, ${info.vendor === 'amd' ? 'AMD' : 'Intel'} package` : ''}: now {Math.round(info.watts)} W.
+        </span>
+        <Button kind="ghost" disabled={busy !== null} title="Removes the sensor service; Windows asks for administrator rights." onClick={() => void run('uninstall')}>Stop measuring</Button>
+        {waiting}
+        {note}
+      </div>
+    )
+  }
+
   if (!info.installed) {
+    if (dismissed) {
+      return (
+        <div className="energy-cpu-line">
+          <span className="muted">CPU power is not measured; only the GPU is counted.</span>
+          <Button kind="ghost" onClick={() => {
+            localStorage.removeItem(DISMISS_KEY)
+            setDismissed(false)
+          }}>Measure CPU power…</Button>
+          {note}
+        </div>
+      )
+    }
     return (
       <div className="energy-cpu">
         <h3>Measure CPU power too</h3>
         <p className="muted">
           Only the GPU is counted now, yet the CPU draws a good share as well. Windows lets only programs with administrator rights read the CPU's power, so
           basaltctl installs a small helper for it: the signed PawnIO driver (also used by LibreHardwareMonitor and FanControl) and a background service that
-          reads the CPU's power and nothing else. Windows asks you once; after that it works on its own, and you can remove it here at any time.
+          reads the CPU's power and nothing else. Windows asks you once; after that it works on its own, and you can stop it here at any time.
         </p>
         {note}
         {waiting}
@@ -66,6 +94,7 @@ export function CpuSensorCard(): React.JSX.Element | null {
           <Button kind="ghost" disabled={busy !== null} onClick={() => {
             localStorage.setItem(DISMISS_KEY, '1')
             setDismissed(true)
+            setResult(null)
           }}>Not now</Button>
         </div>
       </div>
@@ -75,11 +104,12 @@ export function CpuSensorCard(): React.JSX.Element | null {
   if (info.outdated) {
     return (
       <div className="energy-cpu">
-        <p className="muted">This basaltctl brings a newer CPU sensor.</p>
+        <p className="muted">This basaltctl brings a newer CPU sensor. Updating it asks Windows for administrator rights once more.</p>
         {note}
         {waiting}
         <div className="row">
           <Button disabled={busy !== null} onClick={() => void run('install')}>Update</Button>
+          <Button kind="ghost" disabled={busy !== null} onClick={() => void run('uninstall')}>Stop measuring</Button>
         </div>
       </div>
     )
@@ -92,49 +122,8 @@ export function CpuSensorCard(): React.JSX.Element | null {
       {waiting}
       <div className="row">
         <Button disabled={busy !== null} onClick={() => void run('install')}>Install again</Button>
-        <Button kind="ghost" disabled={busy !== null} onClick={() => void run('uninstall')}>Remove</Button>
+        <Button kind="ghost" disabled={busy !== null} onClick={() => void run('uninstall')}>Stop measuring</Button>
       </div>
-    </div>
-  )
-}
-
-/** The compact CPU sensor control shown inside the setup form's edit mode. */
-export function CpuSensorControl(): React.JSX.Element | null {
-  const { info } = useCpuSensor()
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<{ kind: 'ok' | 'err' | 'cancelled'; text: string } | null>(null)
-  if (!info) return null
-
-  const run = async (): Promise<void> => {
-    setBusy(true)
-    setResult(null)
-    const res = info.installed ? await window.api.uninstallCpuSensor() : await window.api.installCpuSensor()
-    setBusy(false)
-    if (res.cancelled) setResult({ kind: 'cancelled', text: 'Nothing was changed.' })
-    else if (res.error) setResult({ kind: 'err', text: res.error })
-    else setResult({ kind: 'ok', text: info.installed ? 'The CPU sensor is removed.' : 'CPU power is measured from now on.' })
-  }
-
-  if (info.installed) {
-    return (
-      <div className="row">
-        <span className="muted small">CPU sensor installed</span>
-        <Button kind="ghost" disabled={busy} onClick={() => void run()}>Remove the CPU sensor</Button>
-        {result ? <div className={`note ${result.kind === 'ok' ? 'ok' : result.kind === 'err' ? 'err' : ''}`}>{result.text}</div> : null}
-        {busy ? <div className="muted small">Waiting for Windows… confirm the prompt to go on.</div> : null}
-      </div>
-    )
-  }
-
-  if (!info.available) return null
-  return (
-    <div className="row">
-      <Button kind="ghost" disabled={busy} onClick={() => {
-        localStorage.removeItem(DISMISS_KEY)
-        void run()
-      }}>Measure CPU power</Button>
-      {result ? <div className={`note ${result.kind === 'ok' ? 'ok' : result.kind === 'err' ? 'err' : ''}`}>{result.text}</div> : null}
-      {busy ? <div className="muted small">Waiting for Windows… confirm the prompt to go on.</div> : null}
     </div>
   )
 }

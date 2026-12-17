@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { CURRENCIES, currencyCodeFromSymbol, formatMoney } from '@shared/apiPricing'
 import { Button, Field, formatNumber, NumberInput, Select } from '../../components/ui'
 import { useApp } from '../../store'
-import { CpuSensorControl } from './CpuSensorCard'
 
 /** Energy price and currency setup: a one-time card while unconfigured, then a one-line strip with an Edit button. */
 export function EnergySetup(): React.JSX.Element {
@@ -130,7 +129,6 @@ function PricesForm({ initial, onDone }: { initial?: boolean; onDone?: () => voi
               <Button kind="ghost" onClick={() => setConfirmReset(true)}>Reset history</Button>
             )}
           </div>
-          <CpuSensorControl />
         </>
       )}
     </div>
