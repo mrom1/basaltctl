@@ -1,4 +1,5 @@
 import type { EnergyHour } from './settings'
+import { apiCostLocal, type ApiModel } from './apiPricing'
 
 // What the Energy page's chart shows: the hourly records grouped into months, days or hours, and a y-axis
 // scale with round numbers. Keys are local time, as the records: "YYYY-MM", "YYYY-MM-DD", "YYYY-MM-DDTHH".
@@ -17,6 +18,7 @@ export interface Bucket {
   title: string
   gpuWh: number
   cpuWh: number
+  cpuSeconds: number
   /** gpuWh + cpuWh. */
   wh: number
   seconds: number
@@ -39,10 +41,11 @@ const parseDay = (key: string): Date => new Date(Number(key.slice(0, 4)), Number
 const fmt = (d: Date, opts: Intl.DateTimeFormatOptions): string => d.toLocaleDateString('en-GB', opts)
 
 function bucket(key: string, label: string, title: string, hours: EnergyHour[], drill: View | null): Bucket {
-  const b: Bucket = { key, label, title, gpuWh: 0, cpuWh: 0, wh: 0, seconds: 0, busySeconds: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, requests: 0, drill }
+  const b: Bucket = { key, label, title, gpuWh: 0, cpuWh: 0, cpuSeconds: 0, wh: 0, seconds: 0, busySeconds: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0, requests: 0, drill }
   for (const h of hours) {
     b.gpuWh += h.gpuWh
     b.cpuWh += h.cpuWh
+    b.cpuSeconds += h.cpuSeconds
     b.wh += h.gpuWh + h.cpuWh
     b.seconds += h.seconds
     b.busySeconds += h.busySeconds
@@ -154,3 +157,69 @@ export function metricValue(b: Bucket, metric: Metric, pricePerKwh: number): num
 
 /** Average draw while Basalt ran, W; null when it did not run. */
 export const avgWatts = (b: Bucket): number | null => (b.seconds > 0 ? b.wh / (b.seconds / 3600) : null)
+
+export type SeriesKey = 'gpu' | 'cpu' | 'pc' | 'api' | 'working' | 'idle' | 'written'
+export interface Segment { key: SeriesKey; value: number }
+export interface MetricCtx { pricePerKwh: number; usdRate: number; api: ApiModel | null }
+/** Display name of each series; 'api' is replaced by the model's name in the UI. */
+export const SERIES: Record<SeriesKey, string> = { gpu: 'GPU', cpu: 'CPU', pc: 'This PC', api: 'API', working: 'Working', idle: 'Loaded, idle', written: 'Tokens written' }
+/** stack: segments on top of each other, bottom first; group: bars side by side. */
+export const METRIC_LAYOUT: Record<Metric, 'stack' | 'group'> = { energy: 'stack', cost: 'group', tokens: 'stack', time: 'stack' }
+
+/** The values a bucket shows for a metric, in drawing order (bottom to top, or left to right); always every
+ * series of the metric (value 0 when absent), so legends and colours stay stable. */
+export function metricSegments(b: Bucket, metric: Metric, ctx: MetricCtx): Segment[] {
+  if (metric === 'energy') return [{ key: 'gpu', value: b.gpuWh / 1000 }, { key: 'cpu', value: b.cpuWh / 1000 }]
+  if (metric === 'cost') {
+    const segs: Segment[] = [{ key: 'pc', value: (b.gpuWh + b.cpuWh) / 1000 * ctx.pricePerKwh }]
+    if (ctx.api) segs.push({ key: 'api', value: apiCostLocal({ promptTokens: b.promptTokens, cachedTokens: b.cachedTokens, outputTokens: b.outputTokens }, ctx.api, ctx.usdRate) })
+    return segs
+  }
+  if (metric === 'tokens') return [{ key: 'written', value: b.outputTokens }]
+  return [{ key: 'working', value: b.busySeconds / 3600 }, { key: 'idle', value: Math.max(0, b.seconds - b.busySeconds) / 3600 }]
+}
+
+/** The sum for 'stack', the largest value for 'group' (0 for empty). */
+export function bucketMax(segments: Segment[], layout: 'stack' | 'group'): number {
+  if (segments.length === 0) return 0
+  return layout === 'stack' ? segments.reduce((s, x) => s + x.value, 0) : Math.max(...segments.map((s) => s.value))
+}
+
+/** The x-axis label of each bucket, or null where none fits. A label needs ~28px (~44px for a 'D Mon' label). */
+export function xLabels(buckets: Bucket[], view: View, widthPx: number, currentKey: string | null): (string | null)[] {
+  const n = buckets.length
+  const slot = widthPx / n
+  if (view.kind === 'day') {
+    const step = [1, 2, 3, 6].find((s) => s * slot >= 28) ?? 6
+    return buckets.map((b) => (Number(b.key.slice(-2)) % step === 0 || b.key === currentKey ? b.label : null))
+  }
+  if (view.kind === 'year') {
+    return buckets.map((b, i) => {
+      const d = parseDay(b.key)
+      return d.getMonth() === 0 || i === 0 ? `${b.label} ${String(d.getFullYear()).slice(-2)}` : b.label
+    })
+  }
+  // Days: 'recent' or 'month'.
+  if (slot >= 28) return buckets.map((b) => b.label)
+  const keep: number[] = []
+  buckets.forEach((b, i) => {
+    const d = parseDay(b.key)
+    if (i === 0 || d.getDay() === 1 || d.getDate() === 1) keep.push(i)
+  })
+  const kept: number[] = []
+  for (const i of keep) {
+    const prev = kept.at(-1)
+    // A 'D Mon' label (first bucket or a 1st) needs ~44px, other labels ~28px.
+    const wide = i === 0 || parseDay(buckets[i]!.key).getDate() === 1 || prev === 0 || (prev !== undefined && parseDay(buckets[prev]!.key).getDate() === 1)
+    if (prev !== undefined && (i - prev) * slot < (wide ? 44 : 28)) {
+      if (buckets[i]!.key === currentKey) kept.pop() // keep currentKey's label, drop its neighbour instead
+      else continue
+    }
+    kept.push(i)
+  }
+  return buckets.map((b, i) => {
+    if (!kept.includes(i)) return null
+    const d = parseDay(b.key)
+    return i === 0 || d.getDate() === 1 ? fmt(d, { day: 'numeric', month: 'short' }) : b.label
+  })
+}

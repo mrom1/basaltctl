@@ -2,19 +2,20 @@ import { useEffect, useState } from 'react'
 import { avgWatts, buckets as toBuckets, dayKey, monthKey, parents, sinceKey, step, viewTitle, type Metric, type View } from '@shared/energyView'
 import type { EnergySummary } from '@shared/ipc'
 import type { EnergyHour } from '@shared/settings'
-import { formatMoney } from '@shared/apiPricing'
+import { formatMoney, type ApiModel, type PriceCatalog } from '@shared/apiPricing'
+import type { MetricCtx } from '@shared/energyView'
 import { EnergyChart } from '../components/EnergyChart'
-import { formatNumber, formatTokens, Section, Tabs } from '../components/ui'
+import { formatNumber, formatTokens, Section, Select, Tabs } from '../components/ui'
 import { useApp } from '../store'
 import { ApiComparison } from './energy/ApiComparison'
 import { CpuSensorCard } from './energy/CpuSensorCard'
 import { EnergySetup } from './energy/EnergySetup'
 
 const METRICS: { id: Metric; label: string }[] = [
-  { id: 'energy', label: 'GPU energy' },
+  { id: 'energy', label: 'Energy' },
   { id: 'cost', label: 'Cost' },
   { id: 'tokens', label: 'Tokens' },
-  { id: 'time', label: 'Running time' }
+  { id: 'time', label: 'Time' }
 ]
 
 const sameView = (a: View, b: View): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -31,8 +32,25 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
   }
   const [metric, setMetric] = useState<Metric>('energy')
   const [hours, setHours] = useState<EnergyHour[] | null>(null)
+  const settings = useApp((s) => s.settings)
+  const usdRate = settings?.energy?.usdRate ?? 0
+  const [catalog, setCatalog] = useState<PriceCatalog | null>(null)
+  const [modelId, setModelId] = useState<string | null>(null)
   const now = new Date()
   const since = sinceKey(view, now)
+
+  useEffect(() => {
+    let live = true
+    window.api.energyPrices(false).then((c) => { if (live) setCatalog(c) })
+    return () => { live = false }
+  }, [])
+
+  // The compare models that exist in the catalog, in settings' order.
+  const models: ApiModel[] = (settings?.energy?.compareModels ?? [])
+    .map((id) => (catalog?.models ?? []).find((m) => m.id === id))
+    .filter((m): m is ApiModel => m !== undefined)
+  const chosen = models.find((m) => m.id === modelId) ?? models[0] ?? null
+  const ctx: MetricCtx = { pricePerKwh, usdRate, api: metric === 'cost' ? chosen : null }
 
   useEffect(() => {
     let live = true
@@ -68,16 +86,22 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
             </span>
           </div>
         ) : null}
+        {metric === 'cost' && models.length ? (
+          <div className="echart-compare">
+            <span className="muted small">Compare with</span>
+            <Select value={chosen?.id ?? ''} options={models.map((m) => ({ value: m.id, label: m.name }))} onChange={setModelId} />
+          </div>
+        ) : null}
       </div>
       {hours === null ? <div className="muted">Loading…</div> : (
-        <EnergyChart buckets={list} metric={metric} pricePerKwh={pricePerKwh} currency={currency} currentKey={currentKey} onDrill={show} />
+        <EnergyChart buckets={list} view={view} metric={metric} ctx={ctx} currency={currency} currentKey={currentKey} onDrill={show} />
       )}
       {hours !== null && used.length ? (
         <table className="table echart-table">
           <thead>
             <tr>
               <th>{view.kind === 'year' ? 'Month' : view.kind === 'day' ? 'Hour' : 'Day'}</th>
-              <th className="num">Running</th><th className="num">GPU energy</th><th className="num">Electricity</th><th className="num">Avg GPU power</th>
+              <th className="num">Running</th><th className="num">Working</th><th className="num">GPU energy</th><th className="num">CPU energy</th><th className="num">Electricity</th><th className="num">Avg GPU power</th>
               <th className="num">Prompt</th><th className="num">Written</th><th className="num">Requests</th><th className="num" title="GPU energy per 1,000 written tokens">GPU Wh / 1k tokens</th>
             </tr>
           </thead>
@@ -88,7 +112,9 @@ function History({ pricePerKwh, currency }: { pricePerKwh: number; currency: str
                 <tr key={b.key} className={b.drill ? 'clickable' : undefined} onClick={() => b.drill && show(b.drill)} title={b.drill ? 'Show in detail' : undefined}>
                   <td>{b.title}</td>
                   <td className="num mono">{formatNumber(b.seconds / 3600, 1)} h</td>
-                  <td className="num mono">{formatNumber(b.wh / 1000, 2)} kWh</td>
+                  <td className="num mono">{formatNumber(b.busySeconds / 3600, 1)} h</td>
+                  <td className="num mono">{formatNumber(b.gpuWh / 1000, 2)} kWh</td>
+                  <td className="num mono">{b.cpuSeconds === 0 ? '–' : `${formatNumber(b.cpuWh / 1000, 2)} kWh`}</td>
                   <td className="num mono accent">{money((b.wh / 1000) * pricePerKwh)}</td>
                   <td className="num mono">{w === null ? '–' : `${Math.round(w)} W`}</td>
                   <td className="num mono">{formatTokens(b.promptTokens)}</td>

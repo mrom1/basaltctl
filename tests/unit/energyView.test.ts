@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { avgWatts, buckets, metricValue, niceScale, parents, step, viewTitle } from '../../src/shared/energyView'
+import { avgWatts, bucketMax, buckets, metricSegments, metricValue, niceScale, parents, step, viewTitle, xLabels } from '../../src/shared/energyView'
+import type { ApiModel } from '../../src/shared/apiPricing'
+import { apiCostLocal } from '../../src/shared/apiPricing'
 import type { EnergyHour } from '../../src/shared/settings'
 
 const h = (hour: string, wh: number, extra: Partial<EnergyHour> = {}): EnergyHour =>
@@ -64,5 +66,73 @@ describe('energy views', () => {
     expect(metricValue(b, 'time', 0.3)).toBe(1)
     expect(avgWatts(b)).toBe(350)
     expect(avgWatts(buckets(hours, { kind: 'day', day: '2026-12-14' }, NOW)[0]!)).toBeNull()
+  })
+})
+
+describe('series and metrics', () => {
+  const hours = [h('2026-12-14T09', 350, { outputTokens: 1000, requests: 3 }), h('2026-12-14T10', 200), h('2026-12-01T00', 100), h('2026-11-30T23', 70), h('2025-12-31T12', 999)]
+  const day = buckets(hours, { kind: 'day', day: '2026-12-14' }, NOW)
+  const b9 = day[9]!
+  const model: ApiModel = { id: 'm', name: 'M', inPerM: 3, outPerM: 15, cacheReadPerM: 0.3, openWeights: false }
+
+  it('metricSegments gives every series of the metric in drawing order', () => {
+    expect(metricSegments(b9, 'energy', { pricePerKwh: 0.3, usdRate: 1, api: null })).toEqual([{ key: 'gpu', value: 0.35 }, { key: 'cpu', value: 0 }])
+    expect(metricSegments(b9, 'cost', { pricePerKwh: 0.3, usdRate: 1, api: null })).toEqual([{ key: 'pc', value: 0.105 }])
+    const withApi = metricSegments(b9, 'cost', { pricePerKwh: 0.3, usdRate: 1, api: model })
+    expect(withApi).toHaveLength(2)
+    expect(withApi[1]!.value).toBe(apiCostLocal({ promptTokens: 0, cachedTokens: 0, outputTokens: 1000 }, model, 1))
+    expect(withApi[1]!.value).toBeCloseTo(0.015)
+    expect(metricSegments(b9, 'tokens', { pricePerKwh: 0.3, usdRate: 1, api: null })).toEqual([{ key: 'written', value: 1000 }])
+    expect(metricSegments(b9, 'time', { pricePerKwh: 0.3, usdRate: 1, api: null })).toEqual([{ key: 'working', value: 0 }, { key: 'idle', value: 1 }])
+  })
+
+  it('time idle is never negative', () => {
+    const busy = buckets([h('2026-12-14T09', 0, { seconds: 3600, busySeconds: 7200 })], { kind: 'day', day: '2026-12-14' }, NOW)[9]!
+    expect(metricSegments(busy, 'time', { pricePerKwh: 0.3, usdRate: 1, api: null })).toEqual([{ key: 'working', value: 2 }, { key: 'idle', value: 0 }])
+  })
+
+  it('bucketMax sums for stack and takes the largest for group', () => {
+    const segs = [{ key: 'gpu' as const, value: 1 }, { key: 'cpu' as const, value: 2 }]
+    expect(bucketMax(segs, 'stack')).toBe(3)
+    expect(bucketMax(segs, 'group')).toBe(2)
+    expect(bucketMax([], 'stack')).toBe(0)
+  })
+})
+
+describe('xLabels', () => {
+  const hours = [h('2026-12-14T09', 350), h('2026-12-01T00', 100)]
+
+  it('a day at 960px labels every hour', () => {
+    const day = buckets(hours, { kind: 'day', day: '2026-12-14' }, NOW)
+    const labels = xLabels(day, { kind: 'day', day: '2026-12-14' }, 960, null)
+    expect(labels).toHaveLength(24)
+    expect(labels).toEqual(Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')))
+  })
+
+  it('a day at 300px steps by 3', () => {
+    const day = buckets(hours, { kind: 'day', day: '2026-12-14' }, NOW)
+    const labels = xLabels(day, { kind: 'day', day: '2026-12-14' }, 300, null)
+    expect(labels.filter((l) => l !== null)).toEqual(['00', '03', '06', '09', '12', '15', '18', '21'])
+    expect(labels[1]).toBeNull()
+  })
+
+  it('a year labels every month, January with the year', () => {
+    const year = buckets(hours, { kind: 'year' }, NOW)
+    const labels = xLabels(year, { kind: 'year' }, 960, null)
+    expect(labels[0]).toBe('Jan 26')
+    expect(labels.slice(1)).toEqual(['Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'])
+  })
+
+  it('the last 30 days label every day when they fit, else Mondays, 1sts and the first', () => {
+    const recent = buckets(hours, { kind: 'recent' }, NOW)
+    expect(xLabels(recent, { kind: 'recent' }, 1100, null)).toEqual(Array.from({ length: 30 }, (_, i) => String(15 + i > 30 ? 15 + i - 30 : 15 + i)))
+    const sparse = xLabels(recent, { kind: 'recent' }, 500, null)
+    expect(sparse.filter((l) => l !== null)).toEqual(['15 Nov', '23', '30', '7', '14'])
+  })
+
+  it('currentKey keeps its label and drops its neighbour instead', () => {
+    const recent = buckets(hours, { kind: 'recent' }, NOW)
+    const labels = xLabels(recent, { kind: 'recent' }, 500, '2026-12-01')
+    expect(labels.filter((l) => l !== null)).toEqual(['15 Nov', '23', '1 Dec', '7', '14'])
   })
 })
