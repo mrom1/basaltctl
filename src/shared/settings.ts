@@ -6,7 +6,7 @@ import { DEFAULT_COMPARE_MODELS } from './apiPricing'
 // older file gains new fields on load.
 
 export const KV_FORMATS = ['fp16', 'int8', 'nvfp4', 'q4_0', 'k8v4', 'k8v5'] as const
-export const PLE_IO = ['direct', 'ram'] as const
+export const PLE_IO = ['none', 'direct', 'ram'] as const
 export const VISION_MODES = ['off', 'dynamic', 'cpu'] as const
 
 const engineValue = z.union([z.string(), z.number(), z.boolean()])

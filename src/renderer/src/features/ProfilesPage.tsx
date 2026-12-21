@@ -258,11 +258,13 @@ function Editor({ draft, setDraft, dirty, isNew, packs, onSaved, onDeleted, onDu
         />
         <Choice
           label="N-gram table"
-          hint={draft.pleIo === 'ram'
+          hint={draft.pleIo === 'none'
+            ? 'Disabled: use this for models without an n-gram table.'
+            : draft.pleIo === 'ram'
             ? `Locked in RAM: about 5% faster, and prompts read evenly even when they are new. It takes its full size in RAM for as long as Basalt runs (about 20 GB for the Qwen4-35B-A3B Q8 pack).${ngramRamNote(measured, saved?.pleIo ?? draft.pleIo)}`
             : 'Read from the SSD as needed: almost as fast, and the RAM stays free. Needs a fast NVMe SSD; models without an n-gram table ignore this.'}
-          options={['direct', 'ram'] as Profile['pleIo'][]}
-          format={(v) => (v === 'ram' ? 'In RAM' : 'On the SSD')}
+          options={['none', 'direct', 'ram'] as Profile['pleIo'][]}
+          format={(v) => (v === 'none' ? 'None' : v === 'ram' ? 'In RAM' : 'On the SSD')}
           value={draft.pleIo}
           onPick={(v) => set('pleIo', v)}
         />

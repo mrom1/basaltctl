@@ -40,6 +40,12 @@ describe('buildBasaltConfig', () => {
     expect((cfg['models'] as object[])[0]).toMatchObject({ 'idle-unload': 600, spec: 0, 'mtp-window': 16384 })
   })
 
+  it('omits PLE I/O when disabled', () => {
+    const profile = ProfileSchema.parse({ id: 'a', name: 'x', model: pack, alias: 'x', pleIo: 'none' })
+    expect((buildBasaltConfig(profile)['models'] as Record<string, unknown>[])[0]).not.toHaveProperty('ple-io')
+    expect(benchEngineArgs(profile)).not.toContain('--ple-io')
+  })
+
   it('puts sampling and thinking defaults where Basalt 0.8 takes them: the entry, and the thinking temperature under server', () => {
     const profile = ProfileSchema.parse({
       id: 'a', name: 'x', model: pack, alias: 'x', reasoningEffort: 'low', reasoningBudgetTokens: 4096,

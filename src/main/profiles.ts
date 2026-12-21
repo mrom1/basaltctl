@@ -41,9 +41,9 @@ export function buildBasaltConfig(profile: Profile): Record<string, unknown> {
     kv: profile.kv,
     'max-context': profile.maxContext,
     'max-running': profile.maxRunning,
-    'ple-io': profile.pleIo,
     vision: profile.vision
   }
+  if (profile.pleIo !== 'none') entry['ple-io'] = profile.pleIo
   if (profile.idleUnloadS !== null) entry['idle-unload'] = profile.idleUnloadS
   // Sampling defaults and the thinking defaults are model settings; only the thinking temperature is a server
   // option (Basalt 0.8's config check refuses each in the other place).
@@ -73,7 +73,8 @@ export function serializeConfig(config: Record<string, unknown>): string {
 
 /** Engine flags for `basalt-bench`, which takes the engine's own command-line flags. */
 export function benchEngineArgs(profile: Profile): string[] {
-  const args = ['--kv', profile.kv, '--max-context', String(profile.maxContext), '--ple-io', profile.pleIo]
+  const args = ['--kv', profile.kv, '--max-context', String(profile.maxContext)]
+  if (profile.pleIo !== 'none') args.push('--ple-io', profile.pleIo)
   if (profile.vramReserveMib !== null) args.push('--vram-reserve-mib', String(profile.vramReserveMib))
   for (const [key, value] of Object.entries(profile.extra)) {
     // Server options are the server's, not the engine's: basalt-bench would refuse them.
