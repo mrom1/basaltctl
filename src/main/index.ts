@@ -61,7 +61,6 @@ if (!app.requestSingleInstanceLock()) {
   })
   process.on('uncaughtException', (e) => log.error('app.exception', `${e.name}: ${e.message}`, { stack: e.stack?.split('\n').slice(0, 10).join('\n') }))
   process.on('unhandledRejection', (r) => log.error('app.rejection', r instanceof Error ? `${r.name}: ${r.message}` : String(r), r instanceof Error ? { stack: r.stack?.split('\n').slice(0, 10).join('\n') } : undefined))
-  app.on('render-process-gone', (_e, _wc, d) => log.error('app.renderer_gone', d.reason, { exitCode: d.exitCode }))
   app.on('child-process-gone', (_e, d) => log.warn('app.child_gone', `${d.type}: ${d.reason}`, { exitCode: d.exitCode, name: d.name }))
 
   // A session that never reached a clean quit leaves its marker behind.
@@ -300,6 +299,12 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(() => void systemInfo().then((info) => log.info('app.start', `basaltctl ${app.getVersion()} started`, info)), 3000)
 
     window = createMainWindow(devUrl, !startHidden)
+    window.webContents.on('render-process-gone', (_event, details) => {
+      log.error('app.renderer_gone', details.reason, { exitCode: details.exitCode })
+    })
+    window.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      if (isMainFrame) log.error('app.renderer_load_failed', description, { code, url })
+    })
     view = new BasaltPageView(window)
     attachCloseToTray(window, () => store.get().app.closeToTray, () => quitting)
 
